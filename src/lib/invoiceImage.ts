@@ -88,6 +88,8 @@ function wrapText(
 export async function generateInvoicePngBlob(invoice: InvoiceDocumentData): Promise<Blob> {
   const isPaid = invoice.status === 'paid';
   const isDp = invoice.invoice_type === 'dp';
+  const isFull = invoice.invoice_type === 'full';
+  const payTypeLabel = isFull ? 'Pembayaran Penuh 100% (Tanpa DP)' : isDp ? 'Pembayaran Uang Muka (DP)' : 'Pembayaran Pelunasan Akhir';
   const issuedDate = (invoice.created_at || new Date().toISOString()).slice(0, 10);
   const unitMeta = invoice.unit ? UNIT_META[invoice.unit] : null;
 
@@ -226,7 +228,7 @@ export async function generateInvoicePngBlob(invoice: InvoiceDocumentData): Prom
   ctx.fillStyle = '#52525B';
   ctx.font = '600 19px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(
-    `Pembayaran ${isDp ? 'Uang Muka (DP)' : 'Pelunasan Akhir'}${invoice.dp_scheme ? ` · Skema ${invoice.dp_scheme}` : ''}`,
+    `${payTypeLabel}${invoice.dp_scheme && !isFull ? ` · Skema ${invoice.dp_scheme}` : ''}`,
     pad + 28,
     y + 138
   );

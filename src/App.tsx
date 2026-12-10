@@ -4,7 +4,7 @@ import { AppView, Navbar } from './components/Navbar';
 import { CatalogPage } from './pages/CatalogPage';
 import { TrackOrderPage } from './pages/TrackOrderPage';
 import { InternalDashboardPage } from './pages/InternalDashboardPage';
-import { OrderBriefModal } from './components/OrderBriefModal';
+import { CartCheckoutDrawer, CartItem } from './components/CartCheckoutDrawer';
 import { LoginModal } from './components/LoginModal';
 import { BeforeInstallPromptEvent, InstallPwaModal } from './components/InstallPwaModal';
 import { AuthUser, PackageItem, PublicInfo } from './lib/types';
@@ -16,9 +16,9 @@ export function App() {
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [publicInfo, setPublicInfo] = useState<PublicInfo | null>(null);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
-  const [dbConnected, setDbConnected] = useState(false);
 
-  const [selectedPkg, setSelectedPkg] = useState<PackageItem | null>(null);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
   const [trackOrderNumber, setTrackOrderNumber] = useState<string | undefined>(undefined);
 
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -27,7 +27,6 @@ export function App() {
   const [installOpen, setInstallOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
-  // Capture Android PWA install prompt
   useEffect(() => {
     const handler = (e: Event) => {
       e.preventDefault();
@@ -37,19 +36,16 @@ export function App() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  // Load Catalog & Check Cloudflare D1 + Session
   useEffect(() => {
     api
       .getCatalog()
       .then((res) => {
         setPackages(res.packages);
         setPublicInfo(res.publicInfo);
-        setDbConnected(true);
       })
       .catch(() => {
         setPackages(FALLBACK_PACKAGES);
         setPublicInfo(FALLBACK_PUBLIC_INFO);
-        setDbConnected(false);
       })
       .finally(() => setLoadingCatalog(false));
 
@@ -63,6 +59,28 @@ export function App() {
         });
     }
   }, []);
+
+  const addToCart = (pkg: PackageItem) => {
+    setCart((prev) => {
+      const idx = prev.findIndex((i) => i.pkg.id === pkg.id);
+      if (idx >= 0) {
+        return prev.map((i, k) => (k === idx ? { ...i, qty: i.qty + 1 } : i));
+      }
+      return [...prev, { pkg, qty: 1 }];
+    });
+  };
+
+  const updateCartQty = (pkgId: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((i) => (i.pkg.id === pkgId ? { ...i, qty: i.qty + delta } : i))
+        .filter((i) => i.qty > 0)
+    );
+  };
+
+  const removeFromCart = (pkgId: string) => {
+    setCart((prev) => prev.filter((i) => i.pkg.id !== pkgId));
+  };
 
   const handleGoTrack = (orderNumber?: string) => {
     if (orderNumber) setTrackOrderNumber(orderNumber);
@@ -84,6 +102,8 @@ export function App() {
     setInstallOpen(false);
   };
 
+  const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+
   return (
     <div className="min-h-[100dvh] bg-[#F7F7F5] text-[#0A0A0B] flex flex-col">
       <Navbar
@@ -93,10 +113,11 @@ export function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         user={user}
+        cartCount={cartCount}
+        onOpenCart={() => setCartOpen(true)}
         onOpenLogin={() => setLoginOpen(true)}
         onLogout={handleLogout}
         onOpenInstall={() => setInstallOpen(true)}
-        dbConnected={dbConnected}
       />
 
       <main className="flex-1">
@@ -113,7 +134,10 @@ export function App() {
                 packages={packages}
                 publicInfo={publicInfo}
                 loading={loadingCatalog}
-                onSelectPackage={(pkg) => setSelectedPkg(pkg)}
+                cart={cart}
+                onAddToCart={addToCart}
+                onUpdateCartQty={updateCartQty}
+                onOpenCart={() => setCartOpen(true)}
                 onGoTrack={handleGoTrack}
               />
             </motion.div>
@@ -145,13 +169,13 @@ export function App() {
         </AnimatePresence>
       </main>
 
-      <OrderBriefModal
-        pkg={selectedPkg}
-        onClose={() => setSelectedPkg(null)}
-        onOrderCreated={() => {
-          // Refresh catalog order count silently
-          api.getCatalog().then((res) => setPublicInfo(res.publicInfo)).catch(() => {});
-        }}
+      <CartCheckoutDrawer
+        open={cartOpen}
+        items={cart}
+        onClose={() => setCartOpen(false)}
+        onUpdateQty={updateCartQty}
+        onRemove={removeFromCart}
+        onClearCart={() => setCart([])}
         onGoTrack={(num) => handleGoTrack(num)}
       />
 

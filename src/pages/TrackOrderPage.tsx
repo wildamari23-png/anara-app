@@ -37,10 +37,8 @@ interface TrackOrderPageProps {
   initialOrderNumber?: string;
 }
 
-const SAMPLE_ORDERS = ['ANR-2026-005', 'ANR-2026-004', 'ANR-2026-003', 'ANR-2026-002', 'ANR-2026-001'];
-
 export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumber }) => {
-  const [query, setQuery] = useState(initialOrderNumber || 'ANR-2026-005');
+  const [query, setQuery] = useState(initialOrderNumber || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<{
@@ -49,7 +47,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     sop_checks: Array<{ id: string; sop_code: string; label: string; is_done: number; checked_by: string | null }>;
     contracts: ContractItem[];
     signatures: Array<{ id: string; contract_id: string; signer_name: string; ip_address: string; signed_at: string; doc_hash: string }>;
-    invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan'; amount: number; due_date: string; status: string; paid_at: string | null }>;
+    invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string; paid_at: string | null }>;
     payments: Array<{ id: string; invoice_id: string; payer_name: string; amount: number; transfer_ref: string | null; status: string; created_at: string }>;
     files: Array<{ id: string; file_category: string; file_name: string; file_url: string | null; file_size_kb: number; is_locked?: boolean; is_edu_confidential: number }>;
     paymentInfo: PublicInfo;
@@ -87,7 +85,10 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
   };
 
   useEffect(() => {
-    loadOrder(initialOrderNumber || 'ANR-2026-005');
+    if (initialOrderNumber) {
+      setQuery(initialOrderNumber);
+      loadOrder(initialOrderNumber);
+    }
   }, [initialOrderNumber]);
 
   const handleSignContract = async (contract: ContractItem) => {
@@ -165,7 +166,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Masukkan nomor order, misal ANR-2026-005"
+              placeholder="Masukkan nomor pesanan Anda (format: ANR-YYYY-XXX)"
               className="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-[#F7F7F5] border border-black/10 text-sm font-medium focus:bg-white focus:border-[#7C3AED] focus:outline-none transition"
             />
           </div>
@@ -177,28 +178,6 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
             {loading ? 'Mencari...' : 'Lacak Sekarang'}
           </button>
         </form>
-
-        {/* Quick Sample Order Chips */}
-        <div className="mt-4 flex items-center gap-2 flex-wrap">
-          <span className="text-[11px] text-[#737373]">Contoh order:</span>
-          {SAMPLE_ORDERS.map((code) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => {
-                setQuery(code);
-                loadOrder(code);
-              }}
-              className={`px-3 py-1 rounded-full text-[11px] font-mono font-semibold border transition ${
-                query.toUpperCase() === code
-                  ? 'bg-[#0A0A0B] text-white border-[#0A0A0B]'
-                  : 'bg-[#F7F7F5] text-[#0A0A0B] border-black/10 hover:bg-white'
-              }`}
-            >
-              {code}
-            </button>
-          ))}
-        </div>
       </motion.div>
 
       {error && (
@@ -336,8 +315,8 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                       ) : (
                         <div className="space-y-2.5 pt-2 border-t border-black/[0.06]">
                           <p className="text-[11px] text-[#737373]">
-                            Setujui secara digital dengan nama terang & kode konfirmasi WhatsApp. (Kode demo order ini:{' '}
-                            <span className="font-mono font-bold text-[#7C3AED]">{ct.verify_code}</span>)
+                            Setujui kontrak secara digital dengan nama terang & kode verifikasi 6 digit yang dikirim oleh
+                            Admin WhatsApp ANARA (<strong className="text-[#0A0A0B]">{OFFICIAL_WA_DISPLAY}</strong>).
                           </p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <input
@@ -420,7 +399,11 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <div className="text-xs font-bold text-[#0A0A0B]">
-                            {inv.invoice_type === 'dp' ? 'Tagihan Uang Muka (DP)' : 'Tagihan Pelunasan'}
+                            {inv.invoice_type === 'full'
+                              ? 'Tagihan Bayar Penuh (100% Tanpa DP)'
+                              : inv.invoice_type === 'dp'
+                              ? 'Tagihan Uang Muka (DP)'
+                              : 'Tagihan Pelunasan'}
                           </div>
                           <div className="font-mono text-[11px] text-[#737373]">{inv.invoice_number}</div>
                         </div>

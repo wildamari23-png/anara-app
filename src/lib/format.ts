@@ -26,7 +26,7 @@ export function buildWhatsAppLink(message: string): string {
 }
 
 export const UNIT_META: Record<
-  UnitType,
+  UnitType | 'multi',
   {
     name: string;
     short: string;
@@ -70,6 +70,17 @@ export const UNIT_META: Record<
     textAccent: 'text-[#1FA2FF]',
     lockup: './logo/lockup-tech-warna.svg',
     description: 'Web profil, aplikasi kerja, aplikasi Android/iOS, dan flipbook.',
+    defaultOwner: 'M. Wilda Alfiansyah, A.Md.Kes.',
+  },
+  multi: {
+    name: 'ANARA Lintas Unit',
+    short: 'Multi-Unit',
+    color: '#7C3AED',
+    bgSoft: 'bg-[#7C3AED]/10',
+    borderSoft: 'border-[#7C3AED]/25',
+    textAccent: 'text-[#7C3AED]',
+    lockup: './logo/wordmark-hitam.svg',
+    description: 'Pesanan gabungan beberapa unit ANARA dalam satu checkout.',
     defaultOwner: 'M. Wilda Alfiansyah, A.Md.Kes.',
   },
 };

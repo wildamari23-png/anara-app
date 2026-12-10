@@ -77,7 +77,7 @@ export const api = {
       sop_checks: Array<{ id: string; sop_code: string; label: string; is_done: number; checked_by: string | null }>;
       contracts: ContractItem[];
       signatures: Array<{ id: string; contract_id: string; signer_name: string; ip_address: string; signed_at: string; doc_hash: string }>;
-      invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan'; amount: number; due_date: string; status: string; paid_at: string | null }>;
+      invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string; paid_at: string | null }>;
       payments: Array<{ id: string; invoice_id: string; payer_name: string; amount: number; transfer_ref: string | null; status: string; created_at: string }>;
       files: Array<{ id: string; file_category: string; file_name: string; file_url: string | null; file_size_kb: number; is_locked?: boolean; is_edu_confidential: number }>;
       paymentInfo: PublicInfo;
@@ -104,13 +104,16 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  getAuthProfiles: () =>
-    apiFetch<{ profiles: Array<{ id: string; name: string; role: string; title: string; unit: string }> }>('/api/auth/profiles'),
-
-  login: (profile_id: string, pin: string) =>
+  login: (identifier: string, password: string) =>
     apiFetch<{ token: string; user: AuthUser }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ profile_id, pin }),
+      body: JSON.stringify({ identifier, password }),
+    }),
+
+  changePassword: (current_password: string, new_password: string) =>
+    apiFetch<{ ok: boolean }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password, new_password }),
     }),
 
   me: () => apiFetch<{ user: AuthUser }>('/api/auth/me'),
@@ -171,7 +174,7 @@ export const api = {
     return fileUrl;
   },
 
-  confirmPayment: (orderId: string, payment_type: 'dp' | 'pelunasan') =>
+  confirmPayment: (orderId: string, payment_type: 'dp' | 'pelunasan' | 'full') =>
     apiFetch<{ ok: boolean; split?: unknown }>(`/api/payments/${orderId}/confirm`, {
       method: 'POST',
       body: JSON.stringify({ payment_type }),
@@ -242,10 +245,10 @@ export const api = {
         client_name: string;
         client_whatsapp: string;
         package_name: string;
-        unit: 'studio' | 'edukasi' | 'tech';
+        unit: 'studio' | 'edukasi' | 'tech' | 'multi';
         final_amount: number;
         dp_scheme: string;
-        invoice_type: 'dp' | 'pelunasan';
+        invoice_type: 'dp' | 'pelunasan' | 'full';
         amount: number;
         due_date: string;
         status: string;
@@ -255,7 +258,7 @@ export const api = {
       bankInfo: { bankName: string; bankAccountNumber: string; bankAccountHolder: string };
     }>('/api/invoices'),
 
-  createInvoice: (payload: { order_id: string; invoice_type: 'dp' | 'pelunasan'; amount?: number; due_date?: string }) =>
+  createInvoice: (payload: { order_id: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount?: number; due_date?: string }) =>
     apiFetch<{ ok: boolean; invoice_id: string; invoice_number: string }>('/api/invoices', {
       method: 'POST',
       body: JSON.stringify(payload),

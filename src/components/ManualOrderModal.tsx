@@ -24,8 +24,8 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
   const [clientName, setClientName] = useState('');
   const [clientWhatsapp, setClientWhatsapp] = useState('');
   const [finalAmount, setFinalAmount] = useState('500000');
-  const [dpScheme, setDpScheme] = useState<'50/50' | '30/70'>('50/50');
-  const [status, setStatus] = useState<OrderStatus>('menunggu_dp');
+  const [dpScheme, setDpScheme] = useState<'50/50' | '30/70' | '100/0'>('100/0');
+  const [status, setStatus] = useState<OrderStatus>('menunggu_pelunasan');
   const [deadline, setDeadline] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
   const [referralBy, setReferralBy] = useState('');
   const [brief, setBrief] = useState('');
@@ -41,7 +41,8 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
   const unitPackages = packages.filter((p) => p.unit === unit);
   const numericAmount = Math.max(0, Number(finalAmount || 0));
-  const dpAmount = Math.round(numericAmount * (dpScheme === '30/70' ? 0.3 : 0.5));
+  const isFullPayment = dpScheme === '100/0';
+  const dpAmount = isFullPayment ? 0 : Math.round(numericAmount * (dpScheme === '30/70' ? 0.3 : 0.5));
 
   const handleSelectPackage = (pid: string) => {
     setPackageId(pid);
@@ -214,15 +215,23 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     onChange={(e) => setFinalAmount(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 font-mono font-bold focus:bg-white focus:border-[#7C3AED] focus:outline-none"
                   />
-                  <span className="text-[10px] text-[#7C3AED] mt-0.5 block">DP: {formatIDR(dpAmount)}</span>
+                  <span className="text-[10px] text-[#7C3AED] mt-0.5 block font-semibold">
+                    {isFullPayment ? `Bayar Penuh: ${formatIDR(numericAmount)}` : `DP: ${formatIDR(dpAmount)}`}
+                  </span>
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#0A0A0B] mb-1">Skema DP</label>
+                  <label className="block font-semibold text-[#0A0A0B] mb-1">Skema Pembayaran</label>
                   <select
                     value={dpScheme}
-                    onChange={(e) => setDpScheme(e.target.value as '50/50' | '30/70')}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
+                    onChange={(e) => {
+                      const next = e.target.value as '50/50' | '30/70' | '100/0';
+                      setDpScheme(next);
+                      if (next === '100/0') setStatus('menunggu_pelunasan');
+                      else if (status === 'menunggu_pelunasan') setStatus('menunggu_dp');
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 font-semibold"
                   >
+                    <option value="100/0">Tanpa DP (Bayar Penuh 100%)</option>
                     <option value="50/50">50% DP / 50% Lunas</option>
                     <option value="30/70">30% DP / 70% Lunas</option>
                   </select>
@@ -234,9 +243,10 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     onChange={(e) => setStatus(e.target.value as OrderStatus)}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
                   >
+                    <option value="menunggu_pelunasan">Menunggu Bayar Penuh (100%)</option>
+                    <option value="menunggu_dp">Menunggu DP</option>
                     <option value="masuk_brief">Masuk & Brief</option>
                     <option value="penawaran_kontrak">Penawaran & Kontrak</option>
-                    <option value="menunggu_dp">Menunggu DP (+Invoice)</option>
                     <option value="pengerjaan">Langsung Pengerjaan</option>
                   </select>
                 </div>

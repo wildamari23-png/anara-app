@@ -9,6 +9,7 @@ import {
   LogIn,
   LogOut,
   ShieldCheck,
+  ShoppingBag,
 } from 'lucide-react';
 import { AuthUser } from '../lib/types';
 import { OFFICIAL_WA_DISPLAY, OFFICIAL_WA_URL } from '../lib/format';
@@ -19,20 +20,22 @@ interface NavbarProps {
   view: AppView;
   setView: (v: AppView) => void;
   user: AuthUser | null;
+  cartCount: number;
+  onOpenCart: () => void;
   onOpenLogin: () => void;
   onLogout: () => void;
   onOpenInstall: () => void;
-  dbConnected: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   view,
   setView,
   user,
+  cartCount,
+  onOpenCart,
   onOpenLogin,
   onLogout,
   onOpenInstall,
-  dbConnected,
 }) => {
   const navItems: Array<{ id: AppView; label: string; icon: React.ReactNode }> = [
     { id: 'catalog', label: 'Katalog', icon: <Compass className="w-4 h-4" /> },
@@ -42,10 +45,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      {/* Top Bar — Desktop, Tablet & Compact Mobile Header */}
       <header className="no-print sticky top-0 z-40 pt-safe bg-[#F7F7F5]/85 backdrop-blur-xl border-b border-black/[0.06]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          {/* Official ANARA Wordmark (minimum width respected, clear space around) */}
           <button
             onClick={() => setView('catalog')}
             className="flex items-center gap-3 group focus:outline-none py-1"
@@ -61,7 +62,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </button>
 
-          {/* Desktop Navigation Pills */}
           <nav className="hidden md:flex items-center bg-white/90 border border-black/[0.07] rounded-full p-1 shadow-[0_2px_12px_rgba(10,10,11,0.04)]">
             {navItems.map((item) => {
               const active = view === item.id;
@@ -89,22 +89,27 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* Right Actions */}
           <div className="flex items-center gap-2">
-            {/* Cloudflare D1 Live Status Pill */}
-            <div
-              className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-black/[0.06] text-[11px] font-medium text-[#737373]"
-              title={dbConnected ? 'Terhubung ke Cloudflare D1 Database' : 'Mode Pratinjau Lokal'}
+            {/* Cart Button */}
+            <button
+              onClick={onOpenCart}
+              className="relative inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white hover:bg-zinc-50 active:scale-95 transition border border-black/[0.08] text-xs font-semibold text-[#0A0A0B]"
+              aria-label="Buka Keranjang Pesanan"
             >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  dbConnected ? 'bg-[#0F9D76] animate-pulse' : 'bg-[#C6A15B]'
-                }`}
-              />
-              <span>{dbConnected ? 'Cloudflare D1' : 'Preview'}</span>
-            </div>
+              <ShoppingBag className="w-3.5 h-3.5 text-[#7C3AED]" />
+              <span className="hidden sm:inline">Keranjang</span>
+              {cartCount > 0 && (
+                <motion.span
+                  key={cartCount}
+                  initial={{ scale: 0.5 }}
+                  animate={{ scale: 1 }}
+                  className="min-w-[18px] h-[18px] px-1 rounded-full bg-aura-gradient text-white text-[10px] font-bold flex items-center justify-center"
+                >
+                  {cartCount}
+                </motion.span>
+              )}
+            </button>
 
-            {/* Install App (Android & iOS PWA) */}
             <button
               onClick={onOpenInstall}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white hover:bg-zinc-50 active:scale-95 transition border border-black/[0.08] text-xs font-semibold text-[#0A0A0B]"
@@ -114,7 +119,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="hidden sm:inline">Pasang App</span>
             </button>
 
-            {/* Official WhatsApp CTA */}
             <a
               href={OFFICIAL_WA_URL}
               target="_blank"
@@ -125,7 +129,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>{OFFICIAL_WA_DISPLAY}</span>
             </a>
 
-            {/* Login / User Badge */}
             {user ? (
               <div className="flex items-center gap-1.5">
                 <button
@@ -138,7 +141,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   onClick={onLogout}
                   className="p-2 rounded-full bg-white border border-black/[0.08] text-[#737373] hover:text-rose-600 active:scale-95 transition"
-                  title="Keluar sesi internal"
+                  title="Keluar"
                   aria-label="Keluar"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -157,7 +160,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </header>
 
-      {/* Mobile Floating Bottom Tab Bar (Android & iOS Native-like Navigation) */}
+      {/* Mobile Floating Bottom Tab Bar (Android & iOS) */}
       <nav
         aria-label="Navigasi Mobile"
         className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-safe pt-1 pointer-events-none"
@@ -185,15 +188,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             );
           })}
-          <a
-            href={OFFICIAL_WA_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="flex-1 flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-[11px] font-medium text-[#34D399] min-h-[48px] active:scale-95 transition"
+          <button
+            onClick={onOpenCart}
+            className="relative flex-1 flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-[11px] font-medium text-[#34D399] min-h-[48px] active:scale-95 transition"
           >
-            <MessageCircle className="w-4 h-4" />
-            <span className="leading-none">WhatsApp</span>
-          </a>
+            <ShoppingBag className="w-4 h-4" />
+            <span className="leading-none">Keranjang</span>
+            {cartCount > 0 && (
+              <span className="absolute top-1.5 right-3 min-w-[16px] h-[16px] px-1 rounded-full bg-aura-gradient text-white text-[9px] font-bold flex items-center justify-center">
+                {cartCount}
+              </span>
+            )}
+          </button>
         </div>
       </nav>
     </>

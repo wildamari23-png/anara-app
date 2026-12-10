@@ -73,7 +73,7 @@ export interface InvoiceItem {
   id: string;
   invoice_number: string;
   order_id: string;
-  invoice_type: 'dp' | 'pelunasan';
+  invoice_type: 'dp' | 'pelunasan' | 'full';
   amount: number;
   due_date: string;
   status: string;
@@ -139,9 +139,10 @@ export interface OrderRecord {
   client_name: string;
   client_whatsapp: string;
   client_email: string | null;
-  unit: UnitType;
+  unit: UnitType | 'multi';
   package_id: string;
   package_name: string;
+  items_json?: string | null;
   brief: string;
   deadline: string;
   edu_track: 'reguler' | 'rpl' | null;
@@ -154,7 +155,7 @@ export interface OrderRecord {
   assignee_name: string;
   quoted_amount: number;
   final_amount: number;
-  dp_scheme: '50/50' | '30/70';
+  dp_scheme: '50/50' | '30/70' | '100/0';
   dp_amount: number;
   remaining_amount: number;
   referral_by: string | null;

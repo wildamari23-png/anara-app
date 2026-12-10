@@ -82,9 +82,14 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const [invoicesData, setInvoicesData] = useState<Awaited<ReturnType<typeof api.getInvoices>> | null>(null);
   const [previewInvoice, setPreviewInvoice] = useState<InvoiceDocumentData | null>(null);
   const [invOrderId, setInvOrderId] = useState('');
-  const [invType, setInvType] = useState<'dp' | 'pelunasan'>('dp');
+  const [invType, setInvType] = useState<'dp' | 'pelunasan' | 'full'>('full');
   const [invDueDate, setInvDueDate] = useState(() => new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10));
   const [invFilter, setInvFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
+
+  // Change Password form states
+  const [curPassword, setCurPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [changingPw, setChangingPw] = useState(false);
 
   // Web Push notification states
   const [pushStatus, setPushStatus] = useState<{ subscriptionsCount: number; myDevices: number }>({
@@ -336,7 +341,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
               onClick={onOpenLogin}
               className="px-4 py-2 rounded-full bg-[#F7F7F5] hover:bg-zinc-200 border border-black/[0.08] text-xs font-semibold text-[#0A0A0B] transition"
             >
-              Ganti Peran / Akun
+              Ganti Akun
             </button>
           </div>
         </div>
@@ -667,9 +672,9 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                         <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border ${stMeta?.badgeClass}`}>
                           {stMeta?.label}
                         </span>
-                        {ord.is_sample === 1 && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-500">
-                            Contoh
+                        {ord.dp_scheme === '100/0' && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#0F9D76]/12 text-[#0F9D76]">
+                            Tanpa DP (100%)
                           </span>
                         )}
                       </div>
@@ -753,9 +758,28 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
 
                     {user.role === 'owner' ? (
                       <p className="text-[11px] text-[#9A7836] bg-[#C6A15B]/15 p-2.5 rounded-xl leading-relaxed">
-                        <strong>Pemisahan Kas Aktif:</strong> Pemilik tidak memegang kas harian. Konfirmasi DP &
-                        Pelunasan dilakukan melalui akun Manager Keuangan (M. Fadilah Alkadri).
+                        <strong>Pemisahan Kas Aktif:</strong> Pemilik tidak memegang kas harian. Konfirmasi pembayaran
+                        dilakukan melalui akun Manager Keuangan (M. Fadilah Alkadri).
                       </p>
+                    ) : selectedOrder.dp_scheme === '100/0' ? (
+                      <button
+                        disabled={selectedOrder.is_fully_paid === 1}
+                        onClick={async () => {
+                          try {
+                            await api.confirmPayment(selectedOrder.id, 'full');
+                            notify(
+                              'ok',
+                              `Pembayaran Penuh 100% ${selectedOrder.order_number} dikonfirmasi! Bagi hasil Auto-Split tercatat & file akhir terbuka.`
+                            );
+                            await refreshAll();
+                          } catch (err) {
+                            notify('err', err instanceof Error ? err.message : 'Gagal konfirmasi pelunasan.');
+                          }
+                        }}
+                        className="w-full py-2.5 px-3 rounded-xl bg-[#0F9D76] text-white text-xs font-semibold disabled:opacity-40 transition"
+                      >
+                        {selectedOrder.is_fully_paid ? 'Bayar Penuh Lunas + Auto-Split ✓' : 'Konfirmasi Bayar Penuh 100% & Auto-Split'}
+                      </button>
                     ) : (
                       <div className="grid grid-cols-2 gap-2">
                         <button
@@ -906,7 +930,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                               ...prepared,
                             });
                             setUploadFileObj(null);
-                            notify('ok', `File "${prepared.file_name}" berhasil diunggah ke Cloudflare D1!`);
+                            notify('ok', `File "${prepared.file_name}" berhasil diunggah!`);
                             await refreshAll();
                           } catch (err) {
                             notify('err', err instanceof Error ? err.message : 'Gagal mengunggah berkas.');
@@ -917,7 +941,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                         className="w-full py-2.5 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 hover:bg-zinc-800 transition"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        <span>{uploadingFile ? 'Mengunggah ke Cloudflare D1...' : 'Upload Berkas Nyata'}</span>
+                        <span>{uploadingFile ? 'Mengunggah berkas...' : 'Upload Berkas Nyata'}</span>
                       </button>
                     </div>
                   </div>
@@ -1020,19 +1044,25 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  {(['dp', 'pelunasan'] as const).map((tp) => (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'full', label: 'Tanpa DP (100%)' },
+                      { id: 'dp', label: 'Tagihan DP' },
+                      { id: 'pelunasan', label: 'Pelunasan' },
+                    ] as const
+                  ).map((tp) => (
                     <button
                       type="button"
-                      key={tp}
-                      onClick={() => setInvType(tp)}
-                      className={`py-2.5 rounded-xl font-semibold border transition ${
-                        invType === tp
+                      key={tp.id}
+                      onClick={() => setInvType(tp.id)}
+                      className={`py-2.5 px-1.5 rounded-xl text-[11px] font-semibold border transition ${
+                        invType === tp.id
                           ? 'bg-[#0A0A0B] text-white border-[#0A0A0B]'
                           : 'bg-[#F7F7F5] text-[#0A0A0B] border-black/10'
                       }`}
                     >
-                      {tp === 'dp' ? 'Tagihan DP' : 'Pelunasan'}
+                      {tp.label}
                     </button>
                   ))}
                 </div>
@@ -1105,7 +1135,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono text-xs font-bold text-[#0A0A0B]">{inv.invoice_number}</span>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-black/10 uppercase">
-                            {inv.invoice_type === 'dp' ? 'DP' : 'Pelunasan'}
+                            {inv.invoice_type === 'full' ? 'Bayar Penuh 100%' : inv.invoice_type === 'dp' ? 'DP' : 'Pelunasan'}
                           </span>
                           <span
                             className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -1479,7 +1509,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
           {/* Recorded Auto-Split Table */}
           <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4 overflow-x-auto">
             <h2 className="text-base font-display font-bold text-[#0A0A0B]">
-              Riwayat Bagi Hasil Otomatis (Cloudflare D1)
+              Riwayat Bagi Hasil Otomatis
             </h2>
             <table className="w-full text-left text-xs min-w-[680px]">
               <thead>
@@ -1821,6 +1851,59 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                 </form>
               )}
             </div>
+          </div>
+
+          {/* Account Password Security Card */}
+          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
+            <div>
+              <span className="text-[10px] font-label text-[#7C3AED] font-bold">KEAMANAN AKUN (PBKDF2-SHA256)</span>
+              <h2 className="text-base font-display font-bold text-[#0A0A0B] mt-0.5">Ganti Kata Sandi Login</h2>
+              <p className="text-xs text-[#737373]">
+                Ganti kata sandi secara berkala untuk menjaga keamanan data keuangan dan naskah klien ANARA.
+              </p>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setChangingPw(true);
+                try {
+                  await api.changePassword(curPassword, newPassword);
+                  setCurPassword('');
+                  setNewPassword('');
+                  notify('ok', 'Kata sandi akun Anda berhasil diperbarui dengan enkripsi PBKDF2-SHA256.');
+                } catch (err) {
+                  notify('err', err instanceof Error ? err.message : 'Gagal memperbarui kata sandi.');
+                } finally {
+                  setChangingPw(false);
+                }
+              }}
+              className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"
+            >
+              <input
+                type="password"
+                required
+                value={curPassword}
+                onChange={(e) => setCurPassword(e.target.value)}
+                placeholder="Kata sandi saat ini"
+                className="px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Kata sandi baru (min. 8 karakter)"
+                className="px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
+              />
+              <button
+                type="submit"
+                disabled={changingPw}
+                className="py-2.5 px-4 rounded-xl bg-[#0A0A0B] text-white font-semibold hover:bg-zinc-800 disabled:opacity-50 transition"
+              >
+                {changingPw ? 'Menyimpan...' : 'Perbarui Kata Sandi'}
+              </button>
+            </form>
           </div>
 
           {/* Immutable Audit Log */}

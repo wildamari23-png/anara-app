@@ -10,6 +10,9 @@ import {
   Sparkles,
   FileCheck2,
   MapPin,
+  ShoppingBag,
+  Plus,
+  Minus,
 } from 'lucide-react';
 import { PackageItem, PublicInfo, UnitType } from '../lib/types';
 import {
@@ -18,14 +21,20 @@ import {
   OFFICIAL_WA_DISPLAY,
   OFFICIAL_WA_URL,
   UNIT_META,
+  formatIDR,
   formatPriceRange,
 } from '../lib/format';
+import { Anara3DCharacter } from '../components/Anara3DCharacter';
+import { CartItem } from '../components/CartCheckoutDrawer';
 
 interface CatalogPageProps {
   packages: PackageItem[];
   publicInfo: PublicInfo | null;
   loading: boolean;
-  onSelectPackage: (pkg: PackageItem) => void;
+  cart: CartItem[];
+  onAddToCart: (pkg: PackageItem) => void;
+  onUpdateCartQty: (pkgId: string, delta: number) => void;
+  onOpenCart: () => void;
   onGoTrack: (orderNumber?: string) => void;
 }
 
@@ -33,7 +42,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   packages,
   publicInfo,
   loading,
-  onSelectPackage,
+  cart,
+  onAddToCart,
+  onUpdateCartQty,
+  onOpenCart,
   onGoTrack,
 }) => {
   const [unitFilter, setUnitFilter] = useState<'all' | UnitType>('all');
@@ -41,6 +53,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
   const filteredPackages =
     unitFilter === 'all' ? packages : packages.filter((p) => p.unit === unitFilter);
+
+  const totalCartItems = cart.reduce((s, i) => s + i.qty, 0);
+  const totalCartValue = cart.reduce((s, i) => s + i.pkg.price_min * i.qty, 0);
 
   const handleQuickTrackSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,16 +65,15 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   return (
     <div className="pb-nav-safe md:pb-16">
       {/* ============================================================
-          HERO SECTION — Terang, Segar, Kekinian + Grafis Huruf 'a' Aura
+          HERO SECTION — 3D Animated ANARA Character + Updated Slogan
          ============================================================ */}
       <section className="relative overflow-hidden border-b border-black/[0.06] bg-white">
-        {/* Decorative Official Aura Graphic 'a' cropping edge (Brand Guideline p.11) */}
         <motion.img
           src="./logo/ikon-a-gradien.svg"
           alt=""
           aria-hidden="true"
           initial={{ opacity: 0, scale: 0.9, rotate: -6 }}
-          animate={{ opacity: 0.09, scale: 1, rotate: 0 }}
+          animate={{ opacity: 0.08, scale: 1, rotate: 0 }}
           transition={{ duration: 1.2, ease: 'easeOut' }}
           className="pointer-events-none select-none absolute -right-24 -top-24 sm:-right-28 sm:-top-28 w-72 sm:w-[460px] h-auto"
         />
@@ -74,8 +88,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           className="pointer-events-none absolute right-10 bottom-0 w-72 h-72 rounded-full bg-[#1FA2FF]/[0.08] blur-3xl"
         />
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-14 sm:pt-16 sm:pb-20">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-12 sm:pt-14 sm:pb-18">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -89,16 +103,15 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 </span>
               </div>
 
-              <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-display font-bold text-[#0A0A0B] leading-[1.1] tracking-tight">
-                Merawat karya dengan{' '}
-                <span className="text-aura-gradient">rapi, transparan,</span> dan bernilai.
+              <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-display font-bold text-[#0A0A0B] leading-[1.08] tracking-tight">
+                <span className="text-aura-gradient">Rapi, transparan,</span> dan bernilai.
               </h1>
 
               <p className="text-sm sm:text-base text-[#737373] max-w-2xl leading-relaxed">
                 Pesan layanan <strong className="text-[#0A0A0B]">ANARA Studio</strong>,{' '}
                 <strong className="text-[#0A0A0B]">ANARA Edukasi</strong>, dan{' '}
-                <strong className="text-[#0A0A0B]">ANARA Tech</strong> dengan harga resmi, kontrak digital
-                bernomor otomatis, pelacakan progres SOP, serta layanan langsung di WhatsApp Resmi{' '}
+                <strong className="text-[#0A0A0B]">ANARA Tech</strong> dalam satu keranjang checkout. Harga resmi,
+                kontrak digital bernomor, pembayaran QRIS nasional, dan layanan langsung di WhatsApp Resmi{' '}
                 <strong className="text-[#0A0A0B]">{OFFICIAL_WA_DISPLAY}</strong>.
               </p>
 
@@ -108,7 +121,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   href="#katalog-paket"
                   className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-[#0A0A0B] text-white text-sm font-semibold hover:bg-zinc-800 active:scale-[0.98] transition shadow-lg shadow-black/10"
                 >
-                  <span>Lihat Katalog Resmi</span>
+                  <span>Mulai Pilih Layanan</span>
                   <ArrowRight className="w-4 h-4" />
                 </a>
                 <a
@@ -118,7 +131,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   className="inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-white border border-black/10 text-[#0A0A0B] text-sm font-semibold hover:bg-[#F7F7F5] active:scale-[0.98] transition"
                 >
                   <MessageCircle className="w-4 h-4 text-[#0F9D76]" />
-                  <span>Konsultasi WA</span>
+                  <span>WhatsApp {OFFICIAL_WA_DISPLAY}</span>
                 </a>
               </div>
 
@@ -132,7 +145,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   type="text"
                   value={quickTrack}
                   onChange={(e) => setQuickTrack(e.target.value)}
-                  placeholder="Lacak pesanan (mis. ANR-2026-005)..."
+                  placeholder="Masukkan nomor pesanan Anda untuk melacak..."
                   className="flex-1 bg-transparent text-xs sm:text-sm py-2 focus:outline-none"
                 />
                 <button
@@ -144,64 +157,66 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               </form>
             </motion.div>
 
-            {/* Right: 3 Official Sub-Brand Showcase Cards */}
+            {/* Right: 3D Animated Interactive ANARA Character */}
             <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.65, delay: 0.1 }}
-              className="lg:col-span-5 grid grid-cols-1 gap-3.5"
+              className="lg:col-span-5"
             >
-              {(['studio', 'edukasi', 'tech'] as UnitType[]).map((u, idx) => {
-                const m = UNIT_META[u];
-                const count = packages.filter((p) => p.unit === u).length;
-                return (
-                  <motion.button
-                    key={u}
-                    whileHover={{ y: -3 }}
-                    whileTap={{ scale: 0.99 }}
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.15 + idx * 0.08 }}
-                    onClick={() => {
-                      setUnitFilter(u);
-                      document.getElementById('katalog-paket')?.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    className="group text-left p-5 rounded-3xl bg-[#F7F7F5] hover:bg-white border border-black/[0.06] hover:border-black/15 hover:shadow-[0_12px_32px_rgba(10,10,11,0.06)] transition-all flex items-center justify-between gap-4"
-                  >
-                    <div className="space-y-2">
-                      <img src={m.lockup} alt={m.name} className="h-8 sm:h-9 w-auto" />
-                      <p className="text-xs text-[#737373] leading-relaxed">{m.description}</p>
-                    </div>
-                    <div className="shrink-0 flex flex-col items-end gap-2">
-                      <span
-                        className="text-[11px] font-bold px-2.5 py-1 rounded-full"
-                        style={{ backgroundColor: `${m.color}16`, color: m.color }}
-                      >
-                        {count || 3} Paket
-                      </span>
-                      <span className="w-8 h-8 rounded-full bg-white border border-black/[0.07] flex items-center justify-center group-hover:bg-[#0A0A0B] group-hover:text-white transition">
-                        <ArrowRight className="w-4 h-4" />
-                      </span>
-                    </div>
-                  </motion.button>
-                );
-              })}
+              <Anara3DCharacter
+                onSelectUnit={(u) => {
+                  setUnitFilter(u);
+                  document.getElementById('katalog-paket')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              />
             </motion.div>
+          </div>
+
+          {/* 3 Official Sub-Brand Strip */}
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {(['studio', 'edukasi', 'tech'] as UnitType[]).map((u) => {
+              const m = UNIT_META[u];
+              const count = packages.filter((p) => p.unit === u).length;
+              return (
+                <motion.button
+                  key={u}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.99 }}
+                  onClick={() => {
+                    setUnitFilter(u);
+                    document.getElementById('katalog-paket')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="group text-left p-4 rounded-2xl bg-[#F7F7F5] hover:bg-white border border-black/[0.06] hover:border-black/15 hover:shadow-sm transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <img src={m.lockup} alt={m.name} className="h-7 w-auto" />
+                    <p className="text-[11px] text-[#737373] leading-relaxed">{m.description}</p>
+                  </div>
+                  <span
+                    className="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-full"
+                    style={{ backgroundColor: `${m.color}16`, color: m.color }}
+                  >
+                    {count || 3} Paket
+                  </span>
+                </motion.button>
+              );
+            })}
           </div>
         </div>
       </section>
 
       {/* ============================================================
-          CATALOG PACKAGES — Interactive Filter & Animated Cards
+          CATALOG PACKAGES — Cart / Multi-Order Checkout Flow
          ============================================================ */}
       <section id="katalog-paket" className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-8">
           <div>
             <span className="text-[11px] font-label text-[#C6A15B] font-semibold">
-              HARGA RESMI & TRANSPARAN
+              HARGA RESMI · BISA PESAN LEBIH DARI 1 LAYANAN
             </span>
             <h2 className="text-2xl sm:text-3xl font-display font-bold text-[#0A0A0B] mt-1">
-              Pilih Paket Sesuai Kebutuhan Anda
+              Katalog Layanan ANARA
             </h2>
           </div>
 
@@ -248,6 +263,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredPackages.map((pkg, idx) => {
               const meta = UNIT_META[pkg.unit];
+              const inCart = cart.find((c) => c.pkg.id === pkg.id);
+
               return (
                 <motion.article
                   layout
@@ -256,7 +273,11 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: idx * 0.04 }}
                   whileHover={{ y: -4 }}
-                  className="bg-white rounded-3xl p-6 border border-black/[0.07] hover:border-black/15 shadow-[0_4px_20px_rgba(10,10,11,0.03)] hover:shadow-[0_16px_38px_rgba(10,10,11,0.08)] transition-all flex flex-col justify-between"
+                  className={`bg-white rounded-3xl p-6 border transition-all flex flex-col justify-between ${
+                    inCart
+                      ? 'border-[#7C3AED] ring-2 ring-[#7C3AED]/12 shadow-[0_12px_32px_rgba(124,58,237,0.08)]'
+                      : 'border-black/[0.07] hover:border-black/15 shadow-[0_4px_20px_rgba(10,10,11,0.03)] hover:shadow-[0_16px_38px_rgba(10,10,11,0.08)]'
+                  }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-4">
@@ -279,7 +300,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     </h3>
                     <p className="text-xs text-[#737373] leading-relaxed mb-4">{pkg.tagline}</p>
 
-                    {/* Official Price */}
                     <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.05] mb-5">
                       <div className="text-[10px] font-label text-[#737373] mb-0.5">
                         {pkg.price_type === 'fixed' ? 'HARGA TETAP RESMI' : 'KISARAN RESMI (SOP-001)'}
@@ -298,7 +318,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       </div>
                     </div>
 
-                    {/* Deliverables */}
                     <ul className="space-y-2 mb-6">
                       {pkg.deliverables.map((d, i) => (
                         <li key={i} className="flex items-start gap-2 text-xs text-[#0A0A0B]/85 leading-relaxed">
@@ -309,13 +328,47 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     </ul>
                   </div>
 
-                  <button
-                    onClick={() => onSelectPackage(pkg)}
-                    className="w-full py-3.5 px-4 rounded-2xl bg-[#0A0A0B] hover:bg-zinc-800 text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition"
-                  >
-                    <span>Pesan & Isi Brief</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                  {/* Add to Cart / Quantity Controls */}
+                  {inCart ? (
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center bg-[#F7F7F5] rounded-2xl p-1 border border-black/10">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateCartQty(pkg.id, -1)}
+                          className="w-9 h-9 rounded-xl bg-white flex items-center justify-center hover:bg-zinc-100 active:scale-95 transition"
+                          aria-label="Kurangi jumlah"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <span className="w-9 text-center text-sm font-bold text-[#0A0A0B]">{inCart.qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateCartQty(pkg.id, 1)}
+                          className="w-9 h-9 rounded-xl bg-white flex items-center justify-center hover:bg-zinc-100 active:scale-95 transition"
+                          aria-label="Tambah jumlah"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onOpenCart}
+                        className="flex-1 py-3 px-4 rounded-2xl bg-aura-gradient text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 shadow-md active:scale-[0.98] transition"
+                      >
+                        <ShoppingBag className="w-4 h-4" />
+                        <span>Checkout</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onAddToCart(pkg)}
+                      className="w-full py-3.5 px-4 rounded-2xl bg-[#0A0A0B] hover:bg-zinc-800 text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition"
+                    >
+                      <ShoppingBag className="w-4 h-4" />
+                      <span>Tambah ke Keranjang</span>
+                    </button>
+                  )}
                 </motion.article>
               );
             })}
@@ -324,7 +377,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       </section>
 
       {/* ============================================================
-          10-STEP CLIENT FLOW (SOP-ANARA-001 s.d. SOP-ANARA-011)
+          10-STEP CLIENT FLOW
          ============================================================ */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
         <div className="bg-white rounded-[2rem] p-6 sm:p-10 border border-black/[0.06] shadow-xs">
@@ -338,7 +391,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               </h2>
             </div>
             <p className="text-xs text-[#737373] max-w-sm">
-              Alur yang sama dan seragam di Android, iOS, maupun komputer. Kontrak otomatis, pembayaran tertib, file akhir aman.
+              Alur seragam di Android, iOS, maupun komputer. Kontrak otomatis, pembayaran QRIS tertib, file akhir aman.
             </p>
           </div>
 
@@ -359,7 +412,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             ))}
           </div>
 
-          {/* Trust & Privacy Strip */}
           <div className="mt-8 pt-6 border-t border-black/[0.06] grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div className="flex items-start gap-3">
               <div className="p-2 rounded-xl bg-[#7C3AED]/10 text-[#7C3AED] shrink-0">
@@ -367,7 +419,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               </div>
               <div>
                 <p className="font-bold text-[#0A0A0B]">Kontrak Digital Resmi</p>
-                <p className="text-[#737373] mt-0.5">Terisi otomatis dari brief Anda, berkop Aura, dengan jejak persetujuan elektronik.</p>
+                <p className="text-[#737373] mt-0.5">Terisi otomatis dari keranjang pesanan Anda, berkop Aura, siap cetak PDF.</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
@@ -416,6 +468,33 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
         </div>
       </footer>
+
+      {/* Floating Cart Checkout Bar when cart has items */}
+      {totalCartItems > 0 && (
+        <motion.div
+          initial={{ y: 80, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          className="no-print fixed bottom-20 md:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-30"
+        >
+          <button
+            onClick={onOpenCart}
+            className="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-[#0A0A0B] text-white shadow-[0_16px_40px_rgba(10,10,11,0.35)] border border-white/15 flex items-center justify-between sm:justify-start gap-4 hover:scale-[1.02] active:scale-[0.98] transition"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-xl bg-aura-gradient flex items-center justify-center text-xs font-bold">
+                {totalCartItems}
+              </span>
+              <div className="text-left">
+                <div className="text-[10px] text-zinc-400">Keranjang Pesanan</div>
+                <div className="text-sm font-display font-bold">{formatIDR(totalCartValue)}</div>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-[#0A0A0B] text-xs font-bold">
+              Checkout <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        </motion.div>
+      )}
     </div>
   );
 };

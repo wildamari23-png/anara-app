@@ -27,7 +27,7 @@ import { generateInvoicePngBlob } from '../lib/invoiceImage';
 export interface InvoiceDocumentData {
   id: string;
   invoice_number: string;
-  invoice_type: 'dp' | 'pelunasan';
+  invoice_type: 'dp' | 'pelunasan' | 'full';
   amount: number;
   due_date: string;
   status: string;
@@ -37,7 +37,7 @@ export interface InvoiceDocumentData {
   client_name: string;
   client_whatsapp?: string;
   package_name: string;
-  unit?: UnitType;
+  unit?: UnitType | 'multi';
   final_amount?: number;
   dp_scheme?: string;
   dp_amount?: number;
@@ -60,13 +60,15 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
 
   const isPaid = invoice.status === 'paid';
   const isDp = invoice.invoice_type === 'dp';
+  const isFull = invoice.invoice_type === 'full';
+  const payTypeLabel = isFull ? 'Pembayaran Penuh 100% (Tanpa DP)' : isDp ? 'Uang Muka (DP)' : 'Pelunasan Akhir';
   const issuedDate = (invoice.created_at || new Date().toISOString()).slice(0, 10);
   const unitMeta = invoice.unit ? UNIT_META[invoice.unit] : null;
   const fileName = `${invoice.invoice_number}.png`;
 
   const waCaption = isPaid
     ? `Halo ${invoice.client_name}, berikut *KUITANSI LUNAS* resmi dari ANARA:\n• No. Kuitansi: *${invoice.invoice_number}*\n• No. Order: *${invoice.order_number}*\n• Layanan: ${invoice.package_name}\n• Nominal Lunas: *${formatIDR(invoice.amount)}*\n\nTerima kasih telah mempercayakan karya Anda kepada ANARA — Beyond Value.`
-    : `Halo ${invoice.client_name}, berikut *INVOICE RESMI ANARA* beserta *QRIS Pembayaran*:\n• No. Invoice: *${invoice.invoice_number}*\n• No. Order: *${invoice.order_number}*\n• Layanan: ${invoice.package_name}\n• Tagihan (${isDp ? 'DP' : 'Pelunasan'}): *${formatIDR(invoice.amount)}*\n• Jatuh Tempo: *${invoice.due_date}*\n• Pembayaran: *QRIS ${OFFICIAL_QRIS_MERCHANT} (NMID ${OFFICIAL_QRIS_NMID})*\n\nSilakan scan QRIS pada gambar invoice ini lalu kirim bukti bayar ke WhatsApp Resmi ${OFFICIAL_WA_DISPLAY}.`;
+    : `Halo ${invoice.client_name}, berikut *INVOICE RESMI ANARA* beserta *QRIS Pembayaran*:\n• No. Invoice: *${invoice.invoice_number}*\n• No. Order: *${invoice.order_number}*\n• Layanan: ${invoice.package_name}\n• Tagihan (${payTypeLabel}): *${formatIDR(invoice.amount)}*\n• Jatuh Tempo: *${invoice.due_date}*\n• Pembayaran: *QRIS ${OFFICIAL_QRIS_MERCHANT} (NMID ${OFFICIAL_QRIS_NMID})*\n\nSilakan scan QRIS pada gambar invoice ini lalu kirim bukti bayar ke WhatsApp Resmi ${OFFICIAL_WA_DISPLAY}.`;
 
   const handleDownloadPng = async () => {
     setExporting(true);
@@ -305,8 +307,8 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
                     <td className="py-4 px-4">
                       <p className="font-bold text-sm text-[#0A0A0B]">{invoice.package_name}</p>
                       <p className="text-[11px] text-[#737373] mt-0.5">
-                        Pembayaran <strong>{isDp ? 'Uang Muka (DP)' : 'Pelunasan Akhir'}</strong>
-                        {invoice.dp_scheme ? ` · Skema resmi ${invoice.dp_scheme}` : ''}
+                        <strong>{payTypeLabel}</strong>
+                        {invoice.dp_scheme && !isFull ? ` · Skema resmi ${invoice.dp_scheme}` : ''}
                       </p>
                       {invoice.final_amount ? (
                         <p className="text-[11px] text-[#737373] mt-0.5">
