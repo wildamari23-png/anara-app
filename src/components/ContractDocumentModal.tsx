@@ -39,7 +39,7 @@ function renderHighlightedInline(text: string): React.ReactNode[] {
     }
     // Auto-bold Rupiah amounts, percentages, and critical durations even in legacy plain-text contracts
     const autoParts = tok.split(
-      /(Rp\s?[\d.,]+(?:\s?\/\s?bulan)?|\b\d+\s?\/\s?\d+\b|\b\d+(?:\.\d+)?%|\b(?:7|5|30)\s?(?:\([^)]+\)\s?)?hari(?:\s?kerja|\s?kalender)?|\b2\s?(?:\(dua\)\s?)?putaran\s?revisi|tanpa\s?watermark|tanpa\s?jaminan\s?kelulusan|RAHASIA\s?MUTLAK|RAHASIA\s?100%|0581-1699-699)/gi
+      /(Rp\s?[\d.,]+(?:\s?\/\s?bulan)?|\b\d+\s?\/\s?\d+\b|\b\d+(?:\.\d+)?%|\b(?:7|5|30)\s?(?:\([^)]+\)\s?)?hari(?:\s?kerja|\s?kalender)?|\b2\s?(?:\(dua\)\s?)?putaran\s?revisi|tanpa\s?watermark|tanpa\s?jaminan\s?kelulusan|RAHASIA\s?MUTLAK|RAHASIA\s?100%|0858-1169-9699)/gi
     );
     return (
       <React.Fragment key={idx}>

@@ -13,11 +13,18 @@ import {
   CreditCard,
   Download,
   ReceiptText,
+  QrCode,
+  Paperclip,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { prepareFileForUpload } from '../lib/fileUpload';
 import { ContractItem, OrderRecord, PublicInfo } from '../lib/types';
 import {
   KANBAN_STAGES,
+  OFFICIAL_QRIS_IMAGE,
+  OFFICIAL_QRIS_MERCHANT,
+  OFFICIAL_QRIS_NMID,
+  OFFICIAL_WA_DISPLAY,
   ORDER_STATUS_META,
   UNIT_META,
   buildWhatsAppLink,
@@ -56,9 +63,10 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
   const [signing, setSigning] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
-  // Payment proof upload state
+  // Payment proof upload state (including real QRIS screenshot upload)
   const [transferRef, setTransferRef] = useState('');
   const [proofNote, setProofNote] = useState('');
+  const [proofFile, setProofFile] = useState<File | null>(null);
   const [uploadingProof, setUploadingProof] = useState(false);
 
   const loadOrder = async (num: string) => {
@@ -102,15 +110,23 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     setUploadingProof(true);
     setActionMsg(null);
     try {
+      let preparedFile = null;
+      if (proofFile) {
+        preparedFile = await prepareFileForUpload(proofFile);
+      }
       await api.uploadPaymentProof(data.order.order_number, {
         invoice_id: invoiceId,
         payer_name: data.order.client_name,
-        transfer_ref: transferRef || 'Transfer Rekening Usaha',
-        proof_note: proofNote || 'Bukti transfer diunggah lewat halaman Lacak Pesanan',
+        transfer_ref: transferRef || 'Pembayaran QRIS Anara studio',
+        proof_note: proofNote || 'Bukti bayar QRIS diunggah lewat halaman Lacak Pesanan',
+        proof_file: preparedFile,
       });
-      setActionMsg('Bukti transfer terkirim! Menunggu konfirmasi Manager Keuangan ANARA (M. Fadilah Alkadri).');
+      setActionMsg(
+        'Bukti bayar QRIS berhasil terkirim! Menunggu konfirmasi Manager Keuangan ANARA (M. Fadilah Alkadri).'
+      );
       setTransferRef('');
       setProofNote('');
+      setProofFile(null);
       await loadOrder(data.order.order_number);
     } catch (err) {
       setActionMsg(err instanceof Error ? err.message : 'Gagal mengunggah bukti bayar.');
@@ -361,13 +377,35 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                 <CreditCard className="w-4 h-4 text-[#0F9D76]" /> Tagihan & Pembayaran
               </h3>
 
-              <div className="p-3.5 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] text-xs space-y-1">
-                <div className="font-semibold text-[#0A0A0B]">Rekening Usaha Resmi ANARA</div>
-                <div className="text-[#737373]">
-                  {data.paymentInfo.bankName} · <span className="font-mono text-[#0A0A0B]">{data.paymentInfo.bankAccountNumber}</span>
+              {/* Official QRIS Payment Card */}
+              <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] flex flex-col sm:flex-row items-center gap-4 text-xs">
+                <div className="shrink-0 flex flex-col items-center">
+                  <div className="bg-white p-1.5 rounded-xl border border-black/10 shadow-xs">
+                    <img
+                      src={OFFICIAL_QRIS_IMAGE}
+                      alt="QRIS Resmi Anara studio"
+                      className="w-28 h-auto rounded-lg"
+                    />
+                  </div>
+                  <a
+                    href={OFFICIAL_QRIS_IMAGE}
+                    download="QRIS-Anara-Studio.jpg"
+                    className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#7C3AED] hover:underline"
+                  >
+                    <Download className="w-3 h-3" /> Simpan QRIS
+                  </a>
                 </div>
-                <div className="text-[11px] text-[#737373]">
-                  Konfirmasi pembayaran dilakukan oleh Manager Keuangan ANARA (M. Fadilah Alkadri).
+                <div className="space-y-1 text-center sm:text-left">
+                  <div className="inline-flex items-center gap-1.5 font-bold text-[#0A0A0B]">
+                    <QrCode className="w-4 h-4 text-[#7C3AED]" />
+                    <span>Pembayaran Resmi via QRIS ({OFFICIAL_QRIS_MERCHANT})</span>
+                  </div>
+                  <div className="text-[#737373]">
+                    NMID: <span className="font-mono font-bold text-[#0A0A0B]">{OFFICIAL_QRIS_NMID}</span> · Semua Bank & E-Wallet
+                  </div>
+                  <div className="text-[11px] text-[#737373]">
+                    Scan QRIS di samping lalu unggah screenshot bukti bayar di bawah ini untuk dikonfirmasi Manager Keuangan (M. Fadilah Alkadri).
+                  </div>
                 </div>
               </div>
 
@@ -431,30 +469,45 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                       </div>
 
                       {inv.status === 'unpaid' && (
-                        <div className="space-y-2 pt-2 border-t border-black/[0.06]">
+                        <div className="space-y-2.5 pt-2 border-t border-black/[0.06]">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <input
                               type="text"
                               value={transferRef}
                               onChange={(e) => setTransferRef(e.target.value)}
-                              placeholder="No. Ref / Nama Bank Pengirim"
+                              placeholder="Aplikasi / Bank (mis. DANA / BRI QRIS)"
                               className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs focus:bg-white focus:outline-none"
                             />
                             <input
                               type="text"
                               value={proofNote}
                               onChange={(e) => setProofNote(e.target.value)}
-                              placeholder="Catatan / tanggal transfer"
+                              placeholder="Catatan / jam bayar"
                               className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs focus:bg-white focus:outline-none"
                             />
                           </div>
+                          <label className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-dashed border-black/20 hover:border-[#7C3AED] cursor-pointer text-xs transition">
+                            <span className="flex items-center gap-2 text-[#52525B] truncate">
+                              <Paperclip className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
+                              <span className="truncate">
+                                {proofFile ? `Terpilih: ${proofFile.name}` : 'Upload foto / screenshot bukti bayar QRIS'}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-[10px] font-bold text-[#7C3AED]">Pilih File</span>
+                            <input
+                              type="file"
+                              accept="image/*,.pdf"
+                              onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                              className="hidden"
+                            />
+                          </label>
                           <button
                             onClick={() => handleUploadProof(inv.id)}
                             disabled={uploadingProof}
                             className="w-full py-2.5 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-zinc-800 transition"
                           >
                             <Upload className="w-3.5 h-3.5" />
-                            <span>{uploadingProof ? 'Mengirim...' : 'Kirim Konfirmasi Bukti Transfer'}</span>
+                            <span>{uploadingProof ? 'Mengunggah Bukti QRIS...' : 'Kirim Bukti Pembayaran QRIS'}</span>
                           </button>
                         </div>
                       )}
@@ -506,11 +559,13 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                         </span>
                       ) : (
                         <a
-                          href={f.file_url || '#'}
+                          href={api.getFileDownloadUrl(f.file_url)}
+                          target={f.file_url?.startsWith('/api/') ? '_blank' : undefined}
+                          rel="noreferrer"
                           onClick={(e) => {
-                            if (f.file_url?.startsWith('#')) {
+                            if (!f.file_url || f.file_url.startsWith('#')) {
                               e.preventDefault();
-                              setActionMsg(`File "${f.file_name}" berstatus TERBUKA dan siap diunduh (tanpa watermark).`);
+                              setActionMsg(`File "${f.file_name}" berstatus TERBUKA (data contoh) dan siap diunduh.`);
                             }
                           }}
                           className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#0F9D76] text-white text-[11px] font-semibold hover:opacity-90 transition"
@@ -532,7 +587,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                 className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F9D76] hover:underline pt-1"
               >
                 <MessageCircle className="w-4 h-4" />
-                Hubungi Admin WhatsApp Resmi (0581-1699-699)
+                Hubungi Admin WhatsApp Resmi ({OFFICIAL_WA_DISPLAY})
               </a>
             </div>
 

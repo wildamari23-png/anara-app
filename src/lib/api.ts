@@ -89,7 +89,16 @@ export const api = {
       body: JSON.stringify({ signer_name, verify_code }),
     }),
 
-  uploadPaymentProof: (orderNumber: string, payload: { invoice_id: string; payer_name: string; transfer_ref: string; proof_note: string }) =>
+  uploadPaymentProof: (
+    orderNumber: string,
+    payload: {
+      invoice_id: string;
+      payer_name: string;
+      transfer_ref: string;
+      proof_note: string;
+      proof_file?: { file_name: string; mime_type: string; data_base64: string; file_size_kb: number } | null;
+    }
+  ) =>
     apiFetch<{ ok: boolean; payment_id: string }>(`/api/public/orders/${encodeURIComponent(orderNumber)}/payment-proof`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -140,6 +149,27 @@ export const api = {
 
   addOrderFile: (orderId: string, payload: { file_category: string; file_name: string; file_url?: string; file_size_kb?: number }) =>
     apiFetch<{ ok: boolean; file_id: string }>(`/api/orders/${orderId}/files`, { method: 'POST', body: JSON.stringify(payload) }),
+
+  uploadOrderFile: (
+    orderId: string,
+    payload: { file_category: 'bahan' | 'draf' | 'file_akhir' | 'bukti_bayar'; file_name: string; mime_type: string; data_base64: string; file_size_kb: number }
+  ) =>
+    apiFetch<{ ok: boolean; file_id: string; file_url: string }>(`/api/orders/${orderId}/files/upload`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  createManualOrder: (payload: Record<string, unknown>) =>
+    apiFetch<{ order: OrderRecord; contract: { id: string; contract_number: string }; invoice_number: string }>(
+      '/api/orders/manual',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  getFileDownloadUrl: (fileUrl: string | null) => {
+    if (!fileUrl) return '#';
+    if (fileUrl.startsWith('/api/')) return `${API_BASE}${fileUrl}`;
+    return fileUrl;
+  },
 
   confirmPayment: (orderId: string, payment_type: 'dp' | 'pelunasan') =>
     apiFetch<{ ok: boolean; split?: unknown }>(`/api/payments/${orderId}/confirm`, {

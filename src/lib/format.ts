@@ -1,7 +1,11 @@
 import { OrderStatus, UnitType } from './types';
 
-export const OFFICIAL_WA_DISPLAY = '0581-1699-699';
-export const OFFICIAL_WA_URL = 'https://wa.me/625811699699';
+export const OFFICIAL_WA_DISPLAY = '0858-1169-9699';
+export const OFFICIAL_WA_RAW = '085811699699';
+export const OFFICIAL_WA_URL = 'https://wa.me/6285811699699';
+export const OFFICIAL_QRIS_IMAGE = './qris-anara.jpg';
+export const OFFICIAL_QRIS_NMID = 'ID1025433565310';
+export const OFFICIAL_QRIS_MERCHANT = 'Anara studio';
 export const OFFICIAL_ADDRESS = 'Jl. AIPDA KS. Tubun (depan Gereja Immanuel), Sintang, Kalimantan Barat';
 
 export function formatIDR(amount: number): string {

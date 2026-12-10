@@ -225,7 +225,7 @@ export function buildContractDocument(params: {
       fields,
       body: `## PASAL 1 — PEMBAGIAN PERAN & PEMISAHAN KAS
 - **Pihak Pertama (Pemilik):** **M. Wilda Alfiansyah, A.Md.Kes.** memegang kendali strategis, daftar harga resmi, skema bagi hasil, persetujuan laporan tanggal 5, serta pengerjaan unit **ANARA Studio** dan **ANARA Tech**. **Pemilik TIDAK memegang kas harian.**
-- **Pihak Kedua (Mitra Pengelola):** **M. Fadilah Alkadri** menjabat sebagai **Manager Keuangan**, **Admin WhatsApp Resmi (0581-1699-699)**, penanggung jawab **ANARA Edukasi**, serta penyusun laporan bulanan. **Mitra TIDAK mengubah harga resmi, skema bagi hasil, atau rekening usaha tanpa persetujuan tertulis Pemilik.**
+- **Pihak Kedua (Mitra Pengelola):** **M. Fadilah Alkadri** menjabat sebagai **Manager Keuangan**, **Admin WhatsApp Resmi (0858-1169-9699)**, penanggung jawab **ANARA Edukasi**, serta penyusun laporan bulanan. **Mitra TIDAK mengubah harga resmi, skema bagi hasil, atau rekening usaha tanpa persetujuan tertulis Pemilik.**
 - **Rekening Usaha Resmi:** **${valOrMissing(bankAccount)}**.
 
 ## PASAL 2 — SKEMA BAGI HASIL OTOMATIS PER FASE
@@ -278,7 +278,7 @@ Persetujuan atas perjanjian ini dapat diberikan dengan tanda yang dapat dikenali
 
   if (templateCode === '07') {
     const fields = {
-      saluran_resmi: 'WhatsApp 0581-1699-699 (wa.me/625811699699)',
+      saluran_resmi: 'WhatsApp 0858-1169-9699 (wa.me/6285811699699)',
       alamat: 'Jl. AIPDA KS. Tubun (depan Gereja Immanuel), Sintang, Kalimantan Barat',
       versi: '1.1',
       ketentuan_dp: 'DP 50% (atau 30/70)',
@@ -364,7 +364,7 @@ Persetujuan atas perjanjian ini dapat diberikan dengan tanda yang dapat dikenali
 - **Total Nilai Disepakati:** **${finalAmount}** dengan skema pembayaran **${dpScheme}**.
 - **Uang Muka (DP):** **${dpAmount}** — wajib ditransfer sebelum pengerjaan dimulai.
 - **Pelunasan Sisa Tagihan:** **${remAmount}** — wajib lunas **sebelum file akhir tanpa watermark diserahkan**.
-- **Rekening Usaha Resmi ANARA:** **${valOrMissing(bankAccount)}** (konfirmasi pembayaran hanya melalui Manager Keuangan & WhatsApp Resmi **0581-1699-699**).
+- **Rekening Usaha Resmi ANARA:** **${valOrMissing(bankAccount)}** (konfirmasi pembayaran hanya melalui Manager Keuangan & WhatsApp Resmi **0858-1169-9699**).
 - **Batas Keterlambatan:** Apabila melewati **7 (tujuh) hari** sejak tagihan pelunasan terbit belum dilakukan pembayaran, pekerjaan **dihentikan sementara**.
 
 ## PASAL 3 — KETENTUAN REVISI (SOP-006)

@@ -1,12 +1,12 @@
 import { PackageItem, PublicInfo } from './types';
 
 export const FALLBACK_PUBLIC_INFO: PublicInfo = {
-  officialWhatsapp: '0581-1699-699',
-  officialWaUrl: 'https://wa.me/625811699699',
+  officialWhatsapp: '0858-1169-9699',
+  officialWaUrl: 'https://wa.me/6285811699699',
   officeAddress: 'Jl. AIPDA KS. Tubun (depan Gereja Immanuel), Sintang, Kalimantan Barat',
-  bankName: 'Belum ditetapkan (isi di Pengaturan setelah rekening usaha terbuka)',
-  bankAccountNumber: '[BELUM DIISI]',
-  bankAccountHolder: 'ANARA (Rekening Usaha)',
+  bankName: 'QRIS Resmi ANARA (Anara studio)',
+  bankAccountNumber: 'NMID: ID1025433565310 (A01)',
+  bankAccountHolder: 'Anara studio · Satu QRIS Untuk Semua',
   totalHandledOrders: 5,
 };
 

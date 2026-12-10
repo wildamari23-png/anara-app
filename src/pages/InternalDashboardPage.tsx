@@ -23,8 +23,14 @@ import {
   ReceiptText,
   BellRing,
   Bell,
+  Upload,
+  Download,
+  Paperclip,
+  QrCode,
+  PlusCircle,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { prepareFileForUpload } from '../lib/fileUpload';
 import { enableBackgroundPushNotifications, getPushEnvironmentInfo } from '../lib/push';
 import {
   AuditLogItem,
@@ -42,6 +48,10 @@ import {
 } from '../lib/types';
 import {
   KANBAN_STAGES,
+  OFFICIAL_QRIS_IMAGE,
+  OFFICIAL_QRIS_MERCHANT,
+  OFFICIAL_QRIS_NMID,
+  OFFICIAL_WA_DISPLAY,
   ORDER_STATUS_META,
   PHASE_CONFIG,
   UNIT_META,
@@ -50,6 +60,7 @@ import {
 } from '../lib/format';
 import { ContractDocumentModal } from '../components/ContractDocumentModal';
 import { InvoiceDocumentData, InvoiceDocumentModal } from '../components/InvoiceDocumentModal';
+import { ManualOrderModal } from '../components/ManualOrderModal';
 
 type InternalTab = 'overview' | 'kanban' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
 
@@ -107,9 +118,11 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const [medUnit, setMedUnit] = useState<'studio' | 'tech' | 'brand'>('studio');
   const [medDate, setMedDate] = useState(() => new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
 
-  // New file form inside selected order
-  const [newFileName, setNewFileName] = useState('');
-  const [newFileCat, setNewFileCat] = useState<'draf' | 'file_akhir'>('draf');
+  // Manual Order Modal & Real File Upload states
+  const [manualOrderOpen, setManualOrderOpen] = useState(false);
+  const [uploadFileObj, setUploadFileObj] = useState<File | null>(null);
+  const [newFileCat, setNewFileCat] = useState<'bahan' | 'draf' | 'file_akhir'>('draf');
+  const [uploadingFile, setUploadingFile] = useState(false);
 
   // Settings form
   const [bankName, setBankName] = useState('');
@@ -588,10 +601,31 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
       )}
 
       {/* ============================================================
-          TAB 2: PAPAN KERJA (KANBAN SOP)
+          TAB 2: PAPAN KERJA (KANBAN SOP) + TAMBAH PESANAN MANUAL
          ============================================================ */}
       {tab === 'kanban' && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+          {/* Kanban Toolbar with Manual Order Button */}
+          <div className="bg-white rounded-3xl p-4 sm:p-5 border border-black/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-display font-bold text-[#0A0A0B]">
+                Papan Kerja Order ANARA ({orders.length})
+              </h2>
+              <p className="text-xs text-[#737373]">
+                Pilih kartu order untuk mengelola tahap SOP, checklist, unggah file nyata, dan konfirmasi bayar QRIS.
+              </p>
+            </div>
+            {isExecutive && (
+              <button
+                onClick={() => setManualOrderOpen(true)}
+                className="self-start sm:self-center inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-aura-gradient text-white text-xs font-semibold shadow-md shadow-[#7C3AED]/20 hover:opacity-95 active:scale-95 transition"
+              >
+                <PlusCircle className="w-4 h-4" />
+                <span>Tambah Pesanan Manual</span>
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Kanban Columns / List */}
             <div className={`${selectedOrder ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-4`}>
@@ -791,44 +825,99 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                   ))}
                 </div>
 
-                {/* Add Deliverable File */}
+                {/* Real File Upload & Files List */}
                 {user.role !== 'social_admin' && (
-                  <div className="pt-3 border-t border-black/[0.06] space-y-2">
-                    <div className="text-[11px] font-bold text-[#0A0A0B]">Unggah Catatan Draf / File Akhir</div>
-                    <div className="flex gap-2">
-                      <select
-                        value={newFileCat}
-                        onChange={(e) => setNewFileCat(e.target.value as 'draf' | 'file_akhir')}
-                        className="px-2.5 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
-                      >
-                        <option value="draf">Draf</option>
-                        <option value="file_akhir">File Akhir</option>
-                      </select>
-                      <input
-                        type="text"
-                        value={newFileName}
-                        onChange={(e) => setNewFileName(e.target.value)}
-                        placeholder="Nama berkas (mis. Final_v2.zip)"
-                        className="flex-1 px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
-                      />
+                  <div className="pt-3 border-t border-black/[0.06] space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-[#0A0A0B]">
+                        Upload & Berkas Order ({(selectedOrder.files || []).length})
+                      </span>
+                      <span className="text-[10px] text-[#737373]">Maks 1,4 MB · Foto otomatis dikompres</span>
+                    </div>
+
+                    {/* Existing uploaded files */}
+                    {(selectedOrder.files || []).length > 0 && (
+                      <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                        {(selectedOrder.files || []).map((f) => (
+                          <div
+                            key={f.id}
+                            className="p-2.5 rounded-xl bg-[#F7F7F5] border border-black/[0.05] flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-white border border-black/10 mr-1.5">
+                                {f.file_category.replace('_', ' ')}
+                              </span>
+                              <span className="font-semibold text-[#0A0A0B] truncate inline-block max-w-[155px] align-bottom">
+                                {f.file_name}
+                              </span>
+                            </div>
+                            <a
+                              href={api.getFileDownloadUrl(f.file_url)}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => {
+                                if (!f.file_url || f.file_url.startsWith('#')) {
+                                  e.preventDefault();
+                                  notify('ok', `Berkas contoh "${f.file_name}" (unggah file nyata di bawah untuk unduh langsung).`);
+                                }
+                              }}
+                              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0A0A0B] text-white text-[10px] font-semibold hover:bg-zinc-800"
+                            >
+                              <Download className="w-3 h-3" /> Unduh
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Real <input type="file"> uploader */}
+                    <div className="space-y-2">
+                      <div className="flex gap-2">
+                        <select
+                          value={newFileCat}
+                          onChange={(e) => setNewFileCat(e.target.value as 'bahan' | 'draf' | 'file_akhir')}
+                          className="px-2.5 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs font-semibold"
+                        >
+                          <option value="bahan">Bahan Klien</option>
+                          <option value="draf">Draf Review</option>
+                          <option value="file_akhir">File Akhir (Terkunci sblm Lunas)</option>
+                        </select>
+                        <label className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F7F7F5] border border-dashed border-black/20 hover:border-[#7C3AED] cursor-pointer text-xs truncate">
+                          <span className="flex items-center gap-1.5 truncate text-[#52525B]">
+                            <Paperclip className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
+                            <span className="truncate">{uploadFileObj ? uploadFileObj.name : 'Pilih berkas...'}</span>
+                          </span>
+                          <input
+                            type="file"
+                            onChange={(e) => setUploadFileObj(e.target.files?.[0] || null)}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
                       <button
+                        disabled={!uploadFileObj || uploadingFile}
                         onClick={async () => {
-                          if (!newFileName.trim()) return;
+                          if (!uploadFileObj) return;
+                          setUploadingFile(true);
                           try {
-                            await api.addOrderFile(selectedOrder.id, {
+                            const prepared = await prepareFileForUpload(uploadFileObj);
+                            await api.uploadOrderFile(selectedOrder.id, {
                               file_category: newFileCat,
-                              file_name: newFileName.trim(),
+                              ...prepared,
                             });
-                            setNewFileName('');
-                            notify('ok', 'Berkas ditambahkan ke folder order.');
+                            setUploadFileObj(null);
+                            notify('ok', `File "${prepared.file_name}" berhasil diunggah ke Cloudflare D1!`);
                             await refreshAll();
                           } catch (err) {
-                            notify('err', err instanceof Error ? err.message : 'Gagal unggah berkas.');
+                            notify('err', err instanceof Error ? err.message : 'Gagal mengunggah berkas.');
+                          } finally {
+                            setUploadingFile(false);
                           }
                         }}
-                        className="px-3.5 py-2 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold"
+                        className="w-full py-2.5 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 hover:bg-zinc-800 transition"
                       >
-                        Simpan
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{uploadingFile ? 'Mengunggah ke Cloudflare D1...' : 'Upload Berkas Nyata'}</span>
                       </button>
                     </div>
                   </div>
@@ -837,13 +926,13 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                 {isExecutive && (
                   <a
                     href={buildWhatsAppLink(
-                      `Halo ${selectedOrder.client_name}, pembaruan untuk pesanan ${selectedOrder.order_number} (${selectedOrder.package_name}): status saat ini ${ORDER_STATUS_META[selectedOrder.status]?.label}. — Tim ANARA (0581-1699-699)`
+                      `Halo ${selectedOrder.client_name}, pembaruan untuk pesanan ${selectedOrder.order_number} (${selectedOrder.package_name}): status saat ini ${ORDER_STATUS_META[selectedOrder.status]?.label}. — Tim ANARA (${OFFICIAL_WA_DISPLAY})`
                     )}
                     target="_blank"
                     rel="noreferrer"
                     className="w-full py-2.5 rounded-xl bg-[#0F9D76]/12 text-[#0F9D76] text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-[#0F9D76]/20 transition"
                   >
-                    <MessageCircle className="w-4 h-4" /> Kirim Pembaruan WA Resmi
+                    <MessageCircle className="w-4 h-4" /> Kirim Pembaruan WA Resmi ({OFFICIAL_WA_DISPLAY})
                   </a>
                 )}
               </motion.div>
@@ -885,10 +974,22 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                 {invoicesData.invoices.filter((i) => i.status === 'paid').length} kuitansi terverifikasi
               </p>
             </div>
-            <div className="bg-[#0A0A0B] text-white rounded-3xl p-5">
-              <span className="text-[10px] font-label text-[#C6A15B]">REKENING USAHA RESMI</span>
-              <div className="text-sm font-bold mt-1">{invoicesData.bankInfo.bankName}</div>
-              <div className="font-mono text-xs text-zinc-300 mt-0.5">{invoicesData.bankInfo.bankAccountNumber}</div>
+            <div className="bg-[#0A0A0B] text-white rounded-3xl p-5 flex items-center justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-label text-[#C6A15B] flex items-center gap-1">
+                  <QrCode className="w-3.5 h-3.5" /> PEMBAYARAN QRIS RESMI
+                </span>
+                <div className="text-sm font-bold mt-1">{OFFICIAL_QRIS_MERCHANT}</div>
+                <div className="font-mono text-[11px] text-zinc-300 mt-0.5">NMID: {OFFICIAL_QRIS_NMID}</div>
+                <a
+                  href={OFFICIAL_QRIS_IMAGE}
+                  download="QRIS-Anara-Studio.jpg"
+                  className="inline-flex items-center gap-1 text-[10px] text-[#1FA2FF] hover:underline mt-1.5"
+                >
+                  <Download className="w-3 h-3" /> Unduh Gambar QRIS
+                </a>
+              </div>
+              <img src={OFFICIAL_QRIS_IMAGE} alt="QRIS ANARA" className="w-16 h-auto rounded-xl bg-white p-1 shrink-0" />
             </div>
           </div>
 
@@ -1754,6 +1855,15 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
 
       <ContractDocumentModal contract={previewContract} onClose={() => setPreviewContract(null)} />
       <InvoiceDocumentModal invoice={previewInvoice} onClose={() => setPreviewInvoice(null)} />
+      <ManualOrderModal
+        open={manualOrderOpen}
+        packages={settingsData?.packages || []}
+        onClose={() => setManualOrderOpen(false)}
+        onCreated={async (orderNum) => {
+          notify('ok', `Pesanan manual ${orderNum} tersimpan! Kontrak & Invoice QRIS terbit otomatis.`);
+          await refreshAll();
+        }}
+      />
     </div>
   );
 };

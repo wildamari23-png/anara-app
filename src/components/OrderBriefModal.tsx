@@ -172,7 +172,7 @@ export const OrderBriefModal: React.FC<OrderBriefModalProps> = ({
                 <p className="text-xs text-[#737373] leading-relaxed">
                   Langkah selanjutnya sesuai <strong>SOP-ANARA-001 & 002</strong>: buka halaman{' '}
                   <strong>Lacak Pesanan</strong> untuk membaca & menyetujui kontrak secara digital, atau langsung
-                  terhubung ke WhatsApp Resmi ANARA <strong>0581-1699-699</strong>.
+                  terhubung ke WhatsApp Resmi ANARA <strong>0858-1169-9699</strong>.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -189,7 +189,7 @@ export const OrderBriefModal: React.FC<OrderBriefModalProps> = ({
                   </button>
                   <a
                     href={buildWhatsAppLink(
-                      `Halo ANARA (0581-1699-699), saya ${createdResult.order.client_name} baru saja mengirim brief pesanan.\n\nNo. Order: ${createdResult.order.order_number}\nPaket: ${createdResult.order.package_name}\nNo. Kontrak: ${createdResult.contract.contract_number}\nMohon arahan selanjutnya. Terima kasih!`
+                      `Halo ANARA (0858-1169-9699), saya ${createdResult.order.client_name} baru saja mengirim brief pesanan.\n\nNo. Order: ${createdResult.order.order_number}\nPaket: ${createdResult.order.package_name}\nNo. Kontrak: ${createdResult.contract.contract_number}\nMohon arahan selanjutnya. Terima kasih!`
                     )}
                     target="_blank"
                     rel="noreferrer"

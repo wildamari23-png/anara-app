@@ -1,8 +1,28 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Printer, CheckCircle2, Clock, MessageCircle, Building2, ReceiptText } from 'lucide-react';
-import { OFFICIAL_ADDRESS, OFFICIAL_WA_DISPLAY, UNIT_META, buildWhatsAppLink, formatIDR } from '../lib/format';
+import {
+  X,
+  Printer,
+  CheckCircle2,
+  Clock,
+  MessageCircle,
+  QrCode,
+  ReceiptText,
+  Download,
+  Share2,
+} from 'lucide-react';
+import {
+  OFFICIAL_ADDRESS,
+  OFFICIAL_QRIS_IMAGE,
+  OFFICIAL_QRIS_MERCHANT,
+  OFFICIAL_QRIS_NMID,
+  OFFICIAL_WA_DISPLAY,
+  UNIT_META,
+  buildWhatsAppLink,
+  formatIDR,
+} from '../lib/format';
 import { UnitType } from '../lib/types';
+import { generateInvoicePngBlob } from '../lib/invoiceImage';
 
 export interface InvoiceDocumentData {
   id: string;
@@ -33,16 +53,89 @@ interface InvoiceDocumentModalProps {
 }
 
 export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invoice, onClose }) => {
+  const [exporting, setExporting] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+
   if (!invoice) return null;
 
   const isPaid = invoice.status === 'paid';
   const isDp = invoice.invoice_type === 'dp';
   const issuedDate = (invoice.created_at || new Date().toISOString()).slice(0, 10);
   const unitMeta = invoice.unit ? UNIT_META[invoice.unit] : null;
+  const fileName = `${invoice.invoice_number}.png`;
 
-  const waMessage = isPaid
-    ? `Halo ${invoice.client_name}, berikut *KUITANSI LUNAS* resmi dari ANARA:\n\n• No. Kuitansi: *${invoice.invoice_number}*\n• No. Order: *${invoice.order_number}*\n• Layanan: ${invoice.package_name}\n• Jenis: ${isDp ? 'Uang Muka (DP)' : 'Pelunasan'}\n• Nominal Lunas: *${formatIDR(invoice.amount)}*\n\nTerima kasih telah mempercayakan karya Anda kepada ANARA — Beyond Value.`
-    : `Halo ${invoice.client_name}, berikut *INVOICE / TAGIHAN RESMI* dari ANARA:\n\n• No. Invoice: *${invoice.invoice_number}*\n• No. Order: *${invoice.order_number}*\n• Layanan: ${invoice.package_name}\n• Tagihan: *${isDp ? 'Uang Muka (DP)' : 'Pelunasan'}*\n• Nominal: *${formatIDR(invoice.amount)}*\n• Jatuh Tempo: *${invoice.due_date}*\n\nTransfer ke Rekening Usaha ANARA:\n${invoice.bank_name || 'Rekening Usaha ANARA'}\nNo. Rek: ${invoice.bank_account_number || '[BELUM DIISI]'}\na.n. ${invoice.bank_account_holder || 'ANARA'}\n\nSetelah transfer, silakan unggah bukti bayar di halaman Lacak Pesanan atau balas WhatsApp Resmi 0581-1699-699.`;
+  const waCaption = isPaid
+    ? `Halo ${invoice.client_name}, berikut *KUITANSI LUNAS* resmi dari ANARA:\n• No. Kuitansi: *${invoice.invoice_number}*\n• No. Order: *${invoice.order_number}*\n• Layanan: ${invoice.package_name}\n• Nominal Lunas: *${formatIDR(invoice.amount)}*\n\nTerima kasih telah mempercayakan karya Anda kepada ANARA — Beyond Value.`
+    : `Halo ${invoice.client_name}, berikut *INVOICE RESMI ANARA* beserta *QRIS Pembayaran*:\n• No. Invoice: *${invoice.invoice_number}*\n• No. Order: *${invoice.order_number}*\n• Layanan: ${invoice.package_name}\n• Tagihan (${isDp ? 'DP' : 'Pelunasan'}): *${formatIDR(invoice.amount)}*\n• Jatuh Tempo: *${invoice.due_date}*\n• Pembayaran: *QRIS ${OFFICIAL_QRIS_MERCHANT} (NMID ${OFFICIAL_QRIS_NMID})*\n\nSilakan scan QRIS pada gambar invoice ini lalu kirim bukti bayar ke WhatsApp Resmi ${OFFICIAL_WA_DISPLAY}.`;
+
+  const handleDownloadPng = async () => {
+    setExporting(true);
+    setShareNote(null);
+    try {
+      const blob = await generateInvoicePngBlob(invoice);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      setShareNote(`Gambar ${fileName} berhasil diunduh!`);
+    } catch (err) {
+      setShareNote(err instanceof Error ? err.message : 'Gagal membuat gambar PNG.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleShareImageToWhatsApp = async () => {
+    setExporting(true);
+    setShareNote(null);
+    try {
+      const blob = await generateInvoicePngBlob(invoice);
+      const pngFile = new File([blob], fileName, { type: 'image/png' });
+
+      // On Android & iOS phones, Web Share API natively attaches the PNG image directly to WhatsApp!
+      if (navigator.canShare && navigator.canShare({ files: [pngFile] })) {
+        await navigator.share({
+          title: `${isPaid ? 'Kuitansi' : 'Invoice'} ANARA — ${invoice.invoice_number}`,
+          text: waCaption,
+          files: [pngFile],
+        });
+        setShareNote('Gambar Invoice diteruskan! Pilih WhatsApp di menu bagikan.');
+        return;
+      }
+
+      // Desktop fallback: copy image to clipboard (if supported) + download PNG + open WhatsApp
+      try {
+        if (navigator.clipboard && 'ClipboardItem' in window) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        }
+      } catch {
+        // ignore clipboard permission fallback
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+
+      window.open(buildWhatsAppLink(waCaption), '_blank', 'noopener,noreferrer');
+      setShareNote(
+        `Gambar ${fileName} telah diunduh & disalin! Di WhatsApp Web tinggal tempel (Ctrl+V) atau lampirkan file PNG tersebut.`
+      );
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        setShareNote('Gagal membagikan gambar. Gunakan tombol Download PNG lalu kirim ke WhatsApp.');
+      }
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <AnimatePresence>
@@ -62,54 +155,73 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
           className="print-only-sheet relative z-10 w-full sm:max-w-2xl max-h-[94dvh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-black/[0.08]"
         >
           {/* Sticky Action Bar */}
-          <div className="no-print sticky top-0 z-20 bg-white/95 backdrop-blur-md px-5 sm:px-6 py-3.5 border-b border-black/[0.07] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <ReceiptText className="w-4 h-4 text-[#7C3AED] shrink-0" />
-              <span className="font-mono text-xs sm:text-sm font-bold text-[#0A0A0B] truncate">
-                {invoice.invoice_number}
-              </span>
-              <span
-                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
-                  isPaid
-                    ? 'bg-[#0F9D76]/15 text-[#0F9D76]'
-                    : invoice.status === 'pending_verification'
-                    ? 'bg-[#1FA2FF]/15 text-[#0077CC]'
-                    : 'bg-[#C6A15B]/15 text-[#9A7836]'
-                }`}
-              >
-                {isPaid ? 'LUNAS' : invoice.status === 'pending_verification' ? 'VERIFIKASI' : 'TAGIHAN'}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <a
-                href={buildWhatsAppLink(waMessage)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#0F9D76]/12 text-[#0F9D76] text-xs font-semibold hover:bg-[#0F9D76]/20 transition"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Kirim WA</span>
-              </a>
-              <button
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 active:scale-95 transition"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Cetak / PDF</span>
-              </button>
+          <div className="no-print sticky top-0 z-20 bg-white/95 backdrop-blur-md px-4 sm:px-6 py-3.5 border-b border-black/[0.07] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <ReceiptText className="w-4 h-4 text-[#7C3AED] shrink-0" />
+                <span className="font-mono text-xs sm:text-sm font-bold text-[#0A0A0B] truncate">
+                  {invoice.invoice_number}
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                    isPaid
+                      ? 'bg-[#0F9D76]/15 text-[#0F9D76]'
+                      : invoice.status === 'pending_verification'
+                      ? 'bg-[#1FA2FF]/15 text-[#0077CC]'
+                      : 'bg-[#C6A15B]/15 text-[#9A7836]'
+                  }`}
+                >
+                  {isPaid ? 'LUNAS' : invoice.status === 'pending_verification' ? 'VERIFIKASI' : 'TAGIHAN'}
+                </span>
+              </div>
               <button
                 onClick={onClose}
-                className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200 transition"
+                className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200 transition shrink-0"
                 aria-label="Tutup"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {/* Action Buttons: Share Image to WA + Download PNG + Print PDF */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={handleShareImageToWhatsApp}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0F9D76] text-white text-xs font-semibold hover:opacity-95 active:scale-95 disabled:opacity-60 transition"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>{exporting ? 'Membuat Gambar...' : 'Kirim Gambar ke WA'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={handleDownloadPng}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-aura-gradient text-white text-xs font-semibold hover:opacity-95 active:scale-95 disabled:opacity-60 transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PNG</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 active:scale-95 transition"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>PDF</span>
+              </button>
+            </div>
+
+            {shareNote && (
+              <div className="text-[11px] font-medium text-[#0F9D76] bg-[#0F9D76]/10 px-3 py-2 rounded-xl">
+                {shareNote}
+              </div>
+            )}
           </div>
 
           {/* ============================================================
-              OFFICIAL ANARA INVOICE / RECEIPT SHEET (Brand Guideline p.12)
+              OFFICIAL ANARA INVOICE / RECEIPT SHEET WITH QRIS
              ============================================================ */}
           <div className="p-6 sm:p-10 space-y-6 text-[#0A0A0B]">
             {/* Header */}
@@ -143,7 +255,8 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
                   <p className="text-[11px] text-[#737373]">
                     {isPaid ? (
                       <>
-                        Tanggal Lunas: <strong className="text-[#0F9D76]">{(invoice.paid_at || issuedDate).slice(0, 10)}</strong>
+                        Tanggal Lunas:{' '}
+                        <strong className="text-[#0F9D76]">{(invoice.paid_at || issuedDate).slice(0, 10)}</strong>
                       </>
                     ) : (
                       <>
@@ -162,7 +275,9 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
                 <p className="text-[10px] font-label text-[#737373] font-bold">DITAGIHKAN KEPADA</p>
                 <p className="text-sm font-bold text-[#0A0A0B] mt-1">{invoice.client_name}</p>
                 {invoice.client_whatsapp && (
-                  <p className="text-[#737373] mt-0.5">WhatsApp: <strong className="text-[#0A0A0B]">{invoice.client_whatsapp}</strong></p>
+                  <p className="text-[#737373] mt-0.5">
+                    WhatsApp: <strong className="text-[#0A0A0B]">{invoice.client_whatsapp}</strong>
+                  </p>
                 )}
               </div>
               <div className="sm:text-right">
@@ -195,7 +310,8 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
                       </p>
                       {invoice.final_amount ? (
                         <p className="text-[11px] text-[#737373] mt-0.5">
-                          Total nilai kontrak order: <strong className="text-[#0A0A0B]">{formatIDR(invoice.final_amount)}</strong>
+                          Total nilai kontrak order:{' '}
+                          <strong className="text-[#0A0A0B]">{formatIDR(invoice.final_amount)}</strong>
                         </p>
                       ) : null}
                     </td>
@@ -206,7 +322,6 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
                 </tbody>
               </table>
 
-              {/* Grand Total Bar */}
               <div className="bg-[#F7F7F5] px-4 py-4 border-t border-black/[0.08] flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-label text-[#737373] font-bold">
@@ -230,7 +345,7 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
               </div>
             </div>
 
-            {/* Payment Instructions OR Paid Stamp */}
+            {/* Official QRIS Payment Box OR Paid Stamp */}
             {isPaid ? (
               <div className="p-5 rounded-2xl bg-[#0F9D76]/[0.08] border border-[#0F9D76]/30 flex items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
@@ -247,38 +362,72 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
                 </div>
               </div>
             ) : (
-              <div className="p-5 rounded-2xl bg-[#F7F7F5] border border-black/[0.08] space-y-2.5 text-xs">
-                <div className="flex items-center gap-2 font-bold text-[#0A0A0B]">
-                  <Building2 className="w-4 h-4 text-[#7C3AED]" />
-                  <span>Instruksi Pembayaran Transfer (SOP-ANARA-002)</span>
+              <div className="p-5 rounded-2xl bg-[#F7F7F5] border border-black/[0.08] space-y-4 text-xs">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2 font-bold text-[#0A0A0B]">
+                    <QrCode className="w-4 h-4 text-[#7C3AED]" />
+                    <span>Pembayaran Resmi via QRIS ({OFFICIAL_QRIS_MERCHANT})</span>
+                  </div>
+                  <span className="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-black/10">
+                    NMID: {OFFICIAL_QRIS_NMID}
+                  </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                  <div className="bg-white p-3 rounded-xl border border-black/[0.06]">
-                    <span className="text-[10px] text-[#737373] block">Bank Tujuan</span>
-                    <strong className="text-[#0A0A0B]">{invoice.bank_name || 'Rekening Usaha ANARA'}</strong>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                  <div className="sm:col-span-5 flex flex-col items-center">
+                    <div className="bg-white p-2 rounded-2xl border border-black/10 shadow-xs">
+                      <img
+                        src={OFFICIAL_QRIS_IMAGE}
+                        alt="QRIS Resmi Anara studio"
+                        className="w-48 sm:w-full max-w-[210px] h-auto rounded-xl"
+                      />
+                    </div>
+                    <a
+                      href={OFFICIAL_QRIS_IMAGE}
+                      download="QRIS-Anara-Studio.jpg"
+                      className="no-print mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#7C3AED] hover:underline"
+                    >
+                      <Download className="w-3 h-3" /> Simpan Gambar QRIS
+                    </a>
                   </div>
-                  <div className="bg-white p-3 rounded-xl border border-black/[0.06]">
-                    <span className="text-[10px] text-[#737373] block">Nomor Rekening</span>
-                    <strong className="font-mono text-[#0A0A0B]">{invoice.bank_account_number || '[BELUM DIISI]'}</strong>
-                  </div>
-                  <div className="bg-white p-3 rounded-xl border border-black/[0.06]">
-                    <span className="text-[10px] text-[#737373] block">Atas Nama</span>
-                    <strong className="text-[#0A0A0B]">{invoice.bank_account_holder || 'ANARA'}</strong>
+
+                  <div className="sm:col-span-7 space-y-2.5 text-[#27272A]">
+                    <p className="font-bold text-[#0A0A0B]">Cara Bayar Mudah (Semua Bank & E-Wallet):</p>
+                    <ol className="list-decimal list-inside space-y-1.5 text-[11px] leading-relaxed text-[#52525B]">
+                      <li>
+                        Buka aplikasi <strong>Mobile Banking</strong> atau <strong>E-Wallet</strong> (BCA, BRI, BNI,
+                        Mandiri, BSI, DANA, GoPay, OVO, ShopeePay).
+                      </li>
+                      <li>
+                        Pilih menu <strong>Scan QRIS</strong> lalu pindai kode <strong>{OFFICIAL_QRIS_MERCHANT}</strong>{' '}
+                        di samping.
+                      </li>
+                      <li>
+                        Masukkan nominal tepat <strong className="text-[#0A0A0B]">{formatIDR(invoice.amount)}</strong>{' '}
+                        dan selesaikan transaksi.
+                      </li>
+                      <li>
+                        Unggah <strong>screenshot bukti bayar</strong> di halaman <strong>Lacak Pesanan</strong> atau
+                        kirim ke WhatsApp Resmi <strong className="text-[#0A0A0B]">{OFFICIAL_WA_DISPLAY}</strong>.
+                      </li>
+                    </ol>
+                    <a
+                      href={buildWhatsAppLink(waCaption)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="no-print inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0F9D76] hover:underline pt-1"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" /> Kirim Teks Tagihan via WA ({OFFICIAL_WA_DISPLAY})
+                    </a>
                   </div>
                 </div>
-                <p className="text-[11px] text-[#737373] leading-relaxed pt-1">
-                  Setelah transfer, unggah bukti di halaman <strong>Lacak Pesanan</strong> atau kirim ke WhatsApp Resmi{' '}
-                  <strong className="text-[#0A0A0B]">{OFFICIAL_WA_DISPLAY}</strong>. Sesuai{' '}
-                  <strong>SOP-ANARA-002</strong>, bila lewat <strong>7 hari</strong> sejak tagihan pelunasan terbit
-                  belum dibayar, pekerjaan dihentikan sementara.
-                </p>
               </div>
             )}
 
             {/* Footer */}
             <div className="pt-4 border-t border-black/[0.06] flex items-center justify-between text-[10px] text-[#737373]">
               <span>ANARA · Beyond Value · Sintang, Kalimantan Barat</span>
-              <span>Dokumen Keuangan Resmi · Manager Keuangan: M. Fadilah Alkadri</span>
+              <span>WA Resmi: {OFFICIAL_WA_DISPLAY} · QRIS NMID {OFFICIAL_QRIS_NMID}</span>
             </div>
           </div>
         </motion.div>

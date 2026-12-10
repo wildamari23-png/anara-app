@@ -212,8 +212,8 @@ app.get('/api/public/catalog', async (c) => {
       deliverables: JSON.parse(String(p.deliverables_json || '[]')),
     })),
     publicInfo: {
-      officialWhatsapp: settings.official_whatsapp || '0581-1699-699',
-      officialWaUrl: settings.official_wa_url || 'https://wa.me/625811699699',
+      officialWhatsapp: settings.official_whatsapp || '0858-1169-9699',
+      officialWaUrl: settings.official_wa_url || 'https://wa.me/6285811699699',
       officeAddress: settings.office_address || 'Jl. AIPDA KS. Tubun (depan Gereja Immanuel), Sintang, Kalimantan Barat',
       bankName: settings.bank_name || 'Belum ditetapkan',
       bankAccountNumber: settings.bank_account_number || '[BELUM DIISI]',
@@ -463,8 +463,8 @@ app.get('/api/public/orders/:orderNumber', async (c) => {
       bankName: settings.bank_name || 'Rekening Usaha ANARA',
       bankAccountNumber: settings.bank_account_number || '[BELUM DIISI]',
       bankAccountHolder: settings.bank_account_holder || 'ANARA',
-      officialWhatsapp: settings.official_whatsapp || '0581-1699-699',
-      officialWaUrl: settings.official_wa_url || 'https://wa.me/625811699699',
+      officialWhatsapp: settings.official_whatsapp || '0858-1169-9699',
+      officialWaUrl: settings.official_wa_url || 'https://wa.me/6285811699699',
     },
   });
 });
@@ -562,7 +562,7 @@ app.post('/api/public/contracts/:contractId/sign', async (c) => {
 
 app.post('/api/public/orders/:orderNumber/payment-proof', async (c) => {
   const orderNumber = c.req.param('orderNumber').trim().toUpperCase();
-  const { invoice_id, payer_name, transfer_ref, proof_note } = await c.req.json();
+  const { invoice_id, payer_name, transfer_ref, proof_note, proof_file } = await c.req.json();
 
   const order = await c.env.DB.prepare('SELECT * FROM orders WHERE UPPER(order_number) = ?')
     .bind(orderNumber)
@@ -585,10 +585,30 @@ app.post('/api/public/orders/:orderNumber/payment-proof', async (c) => {
       order.id,
       String(payer_name || order.client_name).trim(),
       inv.amount,
-      transfer_ref || 'Transfer Bank',
-      proof_note || 'Bukti bayar dikirim klien'
+      transfer_ref || 'Pembayaran QRIS Anara studio',
+      proof_note || 'Bukti bayar QRIS dikirim klien'
     )
     .run();
+
+  if (proof_file?.data_base64 && proof_file?.file_name) {
+    const fileId = generateId('fil');
+    await c.env.DB.prepare(
+      `INSERT INTO files (id, order_id, file_category, file_name, file_url, file_size_kb, is_edu_confidential, requires_full_payment, uploaded_by)
+       VALUES (?, ?, 'bukti_bayar', ?, ?, ?, 0, 0, ?)`
+    )
+      .bind(
+        fileId,
+        order.id,
+        String(proof_file.file_name),
+        `/api/files/${fileId}/download`,
+        Number(proof_file.file_size_kb || 128),
+        String(payer_name || order.client_name).trim()
+      )
+      .run();
+    await c.env.DB.prepare('INSERT OR REPLACE INTO file_blobs (file_id, mime_type, data_base64) VALUES (?, ?, ?)')
+      .bind(fileId, String(proof_file.mime_type || 'image/jpeg'), String(proof_file.data_base64))
+      .run();
+  }
 
   await c.env.DB.prepare("UPDATE invoices SET status = 'pending_verification' WHERE id = ?").bind(inv.id).run();
 
@@ -598,8 +618,8 @@ app.post('/api/public/orders/:orderNumber/payment-proof', async (c) => {
     .bind(
       generateId('evt'),
       order.id,
-      `Bukti Bayar ${inv.invoice_type === 'dp' ? 'DP' : 'Pelunasan'} Diunggah`,
-      `Nominal ${formatIDR(Number(inv.amount))} (Ref: ${transfer_ref || '-'}). Menunggu konfirmasi Manager Keuangan (M. Fadilah Alkadri).`,
+      `Bukti Bayar QRIS ${inv.invoice_type === 'dp' ? 'DP' : 'Pelunasan'} Diunggah`,
+      `Nominal ${formatIDR(Number(inv.amount))} (Ref: ${transfer_ref || 'QRIS'}). Menunggu konfirmasi Manager Keuangan (M. Fadilah Alkadri).`,
       String(payer_name || order.client_name).trim()
     )
     .run();
@@ -972,6 +992,156 @@ app.post('/api/orders/:id/files', async (c) => {
   );
 
   return c.json({ ok: true, file_id: fileId }, 201);
+});
+
+app.post('/api/orders/:id/files/upload', async (c) => {
+  const user = requireInternal(c, ['owner', 'partner', 'worker']);
+  if (!user) return c.json({ error: 'Akses ditolak.' }, 403);
+
+  const orderId = c.req.param('id');
+  const order = await c.env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first<Record<string, unknown>>();
+  if (!order) return c.json({ error: 'Order tidak ditemukan.' }, 404);
+
+  const { file_category, file_name, mime_type, data_base64, file_size_kb } = await c.req.json();
+  if (!file_name || !data_base64) return c.json({ error: 'Berkas wajib dipilih.' }, 400);
+
+  const fileId = generateId('fil');
+  const fileUrl = `/api/files/${fileId}/download`;
+  const isEdu = order.unit === 'edukasi' ? 1 : 0;
+  const requiresPaid = file_category === 'file_akhir' ? 1 : 0;
+
+  await c.env.DB.prepare(
+    `INSERT INTO files (id, order_id, file_category, file_name, file_url, file_size_kb, is_edu_confidential, requires_full_payment, uploaded_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(fileId, orderId, file_category || 'draf', file_name, fileUrl, Number(file_size_kb || 64), isEdu, requiresPaid, user.name)
+    .run();
+
+  await c.env.DB.prepare('INSERT OR REPLACE INTO file_blobs (file_id, mime_type, data_base64) VALUES (?, ?, ?)')
+    .bind(fileId, mime_type || 'application/octet-stream', data_base64)
+    .run();
+
+  await writeAudit(c.env.DB, user, 'UPLOAD_FILE_REAL', 'files', fileId, `Mengunggah berkas nyata ${file_name} (${file_category}) ke order ${order.order_number}.`);
+  return c.json({ ok: true, file_id: fileId, file_url: fileUrl }, 201);
+});
+
+app.get('/api/files/:fileId/download', async (c) => {
+  const fileId = c.req.param('fileId');
+  const meta = await c.env.DB.prepare('SELECT f.*, o.is_fully_paid FROM files f JOIN orders o ON o.id = f.order_id WHERE f.id = ?')
+    .bind(fileId)
+    .first<Record<string, unknown>>();
+  if (!meta) return c.json({ error: 'File tidak ditemukan.' }, 404);
+
+  const user = c.get('user');
+  if (!user && Number(meta.requires_full_payment) === 1 && Number(meta.is_fully_paid) !== 1) {
+    return c.json({ error: 'File akhir terkunci sampai pelunasan dikonfirmasi Manager Keuangan.' }, 403);
+  }
+
+  const blob = await c.env.DB.prepare('SELECT mime_type, data_base64 FROM file_blobs WHERE file_id = ?')
+    .bind(fileId)
+    .first<{ mime_type: string; data_base64: string }>();
+  if (!blob) return c.json({ error: 'Konten berkas tidak tersedia.' }, 404);
+
+  const bin = atob(blob.data_base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      'Content-Type': blob.mime_type || 'application/octet-stream',
+      'Content-Disposition': `inline; filename="${String(meta.file_name).replace(/"/g, '')}"`,
+      'Cache-Control': 'private, max-age=300',
+    },
+  });
+});
+
+app.post('/api/orders/manual', async (c) => {
+  const user = requireInternal(c, ['owner', 'partner']);
+  if (!user) return c.json({ error: 'Hanya Pemilik dan Mitra yang dapat menambah pesanan manual.' }, 403);
+
+  const b = await c.req.json();
+  if (!b.client_name || !b.client_whatsapp || !b.unit || !b.package_name || !b.brief || !b.deadline) {
+    return c.json({ error: 'Unit, layanan, nama klien, WhatsApp, brief, dan tenggat wajib diisi.' }, 400);
+  }
+
+  const unit = String(b.unit) as UnitType;
+  const assignee = getDefaultAssignee(unit);
+  const year = new Date().getFullYear();
+  const countRow = await c.env.DB.prepare('SELECT COUNT(*) as c FROM orders').first<{ c: number }>();
+  const seq = String((countRow?.c || 0) + 1).padStart(3, '0');
+  const orderNumber = `ANR-${year}-${seq}`;
+  const orderId = generateId('ord');
+
+  const finalAmount = Math.max(0, Number(b.final_amount || 0));
+  const dpScheme = (b.dp_scheme === '30/70' ? '30/70' : '50/50') as '50/50' | '30/70';
+  const dpAmount = Math.round(finalAmount * (dpScheme === '30/70' ? 0.3 : 0.5));
+  const remainingAmount = finalAmount - dpAmount;
+  const initialStatus = b.status || 'menunggu_dp';
+
+  await c.env.DB.prepare(
+    `INSERT INTO orders (
+      id, order_number, client_name, client_whatsapp, unit, package_id, package_name,
+      brief, deadline, edu_track, edu_campus, edu_doc_type, tech_domain,
+      status, assignee_id, assignee_name, quoted_amount, final_amount, dp_scheme, dp_amount, remaining_amount,
+      referral_by, revision_count, max_revisions, is_sample
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 2, 0)`
+  )
+    .bind(
+      orderId, orderNumber, String(b.client_name).trim(), String(b.client_whatsapp).trim(),
+      unit, String(b.package_id || 'pkg-custom'), String(b.package_name).trim(),
+      String(b.brief).trim(), String(b.deadline),
+      unit === 'edukasi' ? b.edu_track || 'reguler' : null,
+      unit === 'edukasi' ? b.edu_campus || null : null,
+      unit === 'edukasi' ? b.edu_doc_type || null : null,
+      unit === 'tech' ? b.tech_domain || null : null,
+      initialStatus, assignee.id, assignee.name, finalAmount, finalAmount, dpScheme, dpAmount, remainingAmount,
+      b.referral_by ? String(b.referral_by).trim() : null
+    )
+    .run();
+
+  const checklist = getSopChecklistForUnit(unit);
+  for (let i = 0; i < checklist.length; i++) {
+    await c.env.DB.prepare('INSERT INTO sop_checks (id, order_id, sop_code, label, is_done, sort_order) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(generateId('chk'), orderId, checklist[i].code, checklist[i].label, i === 0 ? 1 : 0, i + 1)
+      .run();
+  }
+
+  // Auto-generate official contract + DP invoice
+  const settings = await getSettingsMap(c.env.DB);
+  const templateCode = unit === 'studio' ? '04' : unit === 'tech' ? '05' : '06';
+  const prefix = unit === 'studio' ? 'PL-STU' : unit === 'tech' ? 'PL-TECH' : 'PL-EDU';
+  const contractNumber = `${prefix}/${seq}/${year}`;
+  const orderRecord = await c.env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first<Record<string, unknown>>();
+  const doc = buildContractDocument({
+    templateCode,
+    contractNumber,
+    bankAccount: `${settings.bank_name || 'QRIS Resmi ANARA (Anara studio)'} — ${settings.bank_account_number || 'NMID: ID1025433565310'}`,
+    activePhase: Number(settings.active_phase || 1),
+    order: orderRecord,
+  });
+  const ctrId = generateId('ctr');
+  await c.env.DB.prepare(
+    `INSERT INTO contracts (id, order_id, template_code, template_name, contract_number, title, body_text, fields_json, version, doc_hash, status, verify_code, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'sent', ?, ?)`
+  )
+    .bind(
+      ctrId, orderId, templateCode, CONTRACT_TEMPLATES.find((t) => t.code === templateCode)?.name || 'Kontrak',
+      contractNumber, doc.title, doc.body, JSON.stringify(doc.fields),
+      await sha256Hex(`${contractNumber}|${doc.body}`), generateVerifyCode(), user.name
+    )
+    .run();
+
+  const invNumber = `INV-${orderNumber}-DP`;
+  await c.env.DB.prepare(
+    `INSERT INTO invoices (id, invoice_number, order_id, invoice_type, amount, due_date, status)
+     VALUES (?, ?, ?, 'dp', ?, ?, 'unpaid')`
+  )
+    .bind(generateId('inv'), invNumber, orderId, dpAmount, new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10))
+    .run();
+
+  await writeAudit(c.env.DB, user, 'CREATE_MANUAL_ORDER', 'orders', orderId, `Input pesanan manual ${orderNumber} (${b.client_name} · ${formatIDR(finalAmount)}) + Invoice ${invNumber}.`);
+  return c.json({ order: orderRecord, contract: { id: ctrId, contract_number: contractNumber }, invoice_number: invNumber }, 201);
 });
 
 // ============================================================
@@ -1700,7 +1870,7 @@ async function runScheduledAutomations(db: D1Database): Promise<string> {
     .first<{ total: number }>();
   const cash = Number(cashRow?.total || 0);
   if (cash >= 2000000) {
-    await queueAutomationNotification(db, 'threshold_alert', null, '0581-1699-699', {
+    await queueAutomationNotification(db, 'threshold_alert', null, '0858-1169-9699', {
       threshold_detail: `Saldo kas usaha saat ini ${formatIDR(cash)} (telah melewati ambang Rp2.000.000 untuk belanja tools berbayar).`,
     });
   }
