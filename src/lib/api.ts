@@ -15,6 +15,11 @@ import {
 
 const TOKEN_KEY = 'anara_auth_token_v1';
 
+export const API_BASE =
+  typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')
+    ? 'https://anara-app.anara-id.workers.dev'
+    : '';
+
 export function getAuthToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_KEY);
@@ -42,7 +47,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     throw new Error('BACKEND_UNAVAILABLE');

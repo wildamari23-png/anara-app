@@ -1524,12 +1524,40 @@ async function runScheduledAutomations(db: D1Database): Promise<string> {
   return `${reminderCount} pengingat DP diperiksa, cek ambang kas selesai, stempel cadangan diperbarui.`;
 }
 
-// Serve static SPA assets for non-API routes
+// Serve static SPA assets for non-API routes (native ASSETS binding or GitHub Pages edge proxy)
 app.all('*', async (c) => {
   if (c.env.ASSETS) {
     return c.env.ASSETS.fetch(c.req.raw);
   }
-  return c.text('ANARA Web App Worker Active', 200);
+  const url = new URL(c.req.url);
+  const path = url.pathname === '/' ? '/index.html' : url.pathname;
+  const upstreamUrl = `https://wildamari23-png.github.io/anara-app${path}`;
+  const res = await fetch(upstreamUrl, {
+    headers: { 'User-Agent': 'ANARA-Edge-Worker/1.1' },
+  });
+  if (res.status === 404 && !path.includes('.')) {
+    const fallbackHtml = await fetch('https://wildamari23-png.github.io/anara-app/index.html');
+    const html = (await fallbackHtml.text()).replaceAll('/anara-app/', '/');
+    return new Response(html, {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+    });
+  }
+  const contentType = res.headers.get('Content-Type') || 'application/octet-stream';
+  if (contentType.includes('text/html')) {
+    const html = (await res.text()).replaceAll('/anara-app/', '/');
+    return new Response(html, {
+      status: res.status,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+    });
+  }
+  return new Response(res.body, {
+    status: res.status,
+    headers: {
+      'Content-Type': contentType,
+      'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+    },
+  });
 });
 
 export default {

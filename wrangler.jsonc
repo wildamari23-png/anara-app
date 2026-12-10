@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "anara-db",
-      "database_id": "local-anara-db-placeholder",
+      "database_id": "464418d9-9f0d-4f07-b982-4b7201b1ddad",
       "migrations_dir": "./migrations"
     }
   ],
