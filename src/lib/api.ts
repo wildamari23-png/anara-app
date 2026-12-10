@@ -201,4 +201,50 @@ export const api = {
     apiFetch<{ ok: boolean; id: string }>('/api/workers', { method: 'POST', body: JSON.stringify(payload) }),
 
   getAuditLogs: () => apiFetch<{ logs: AuditLogItem[] }>('/api/audit'),
+
+  getInvoices: () =>
+    apiFetch<{
+      invoices: Array<{
+        id: string;
+        invoice_number: string;
+        order_id: string;
+        order_number: string;
+        client_name: string;
+        client_whatsapp: string;
+        package_name: string;
+        unit: 'studio' | 'edukasi' | 'tech';
+        final_amount: number;
+        dp_scheme: string;
+        invoice_type: 'dp' | 'pelunasan';
+        amount: number;
+        due_date: string;
+        status: string;
+        paid_at: string | null;
+        created_at: string;
+      }>;
+      bankInfo: { bankName: string; bankAccountNumber: string; bankAccountHolder: string };
+    }>('/api/invoices'),
+
+  createInvoice: (payload: { order_id: string; invoice_type: 'dp' | 'pelunasan'; amount?: number; due_date?: string }) =>
+    apiFetch<{ ok: boolean; invoice_id: string; invoice_number: string }>('/api/invoices', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getPushPublicKey: () =>
+    apiFetch<{ publicKey: string; enabled: boolean }>('/api/push/public-key'),
+
+  subscribePush: (subscription: { endpoint: string; keys: { p256dh: string; auth: string }; device_info?: string }) =>
+    apiFetch<{ ok: boolean; activeDevices: number }>('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify(subscription),
+    }),
+
+  getPushStatus: () =>
+    apiFetch<{ subscriptionsCount: number; myDevices: number }>('/api/push/status'),
+
+  sendTestPush: () =>
+    apiFetch<{ ok: boolean; sent: number; failed: number; message: string }>('/api/push/test', {
+      method: 'POST',
+    }),
 };

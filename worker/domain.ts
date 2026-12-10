@@ -213,40 +213,35 @@ export function buildContractDocument(params: {
 
   if (templateCode === '01') {
     const fields = {
-      pemilik: 'M. Wilda Alfiansyah, A.Md.Kes.',
-      mitra: 'M. Fadilah Alkadri',
+      pihak_pertama: 'M. Wilda Alfiansyah, A.Md.Kes. (Pemilik)',
+      pihak_kedua: 'M. Fadilah Alkadri (Mitra Pengelola)',
       fase_berjalan: phaseRule.label,
       rekening_usaha: valOrMissing(bankAccount),
+      honor_mitra: formatIDR(phaseRule.partnerHonor) + ' / bulan',
       tanggal: today,
     };
     return {
-      title: 'Perjanjian Kerja Sama Mitra ANARA',
+      title: 'Perjanjian Kerja Sama Mitra Pengelola ANARA',
       fields,
-      body: `PERJANJIAN KERJA SAMA MITRA PENGELOLA ANARA
-Nomor: ${contractNumber}
-Tanggal: ${today}
+      body: `## PASAL 1 — PEMBAGIAN PERAN & PEMISAHAN KAS
+- **Pihak Pertama (Pemilik):** **M. Wilda Alfiansyah, A.Md.Kes.** memegang kendali strategis, daftar harga resmi, skema bagi hasil, persetujuan laporan tanggal 5, serta pengerjaan unit **ANARA Studio** dan **ANARA Tech**. **Pemilik TIDAK memegang kas harian.**
+- **Pihak Kedua (Mitra Pengelola):** **M. Fadilah Alkadri** menjabat sebagai **Manager Keuangan**, **Admin WhatsApp Resmi (0581-1699-699)**, penanggung jawab **ANARA Edukasi**, serta penyusun laporan bulanan. **Mitra TIDAK mengubah harga resmi, skema bagi hasil, atau rekening usaha tanpa persetujuan tertulis Pemilik.**
+- **Rekening Usaha Resmi:** **${valOrMissing(bankAccount)}**.
 
-PIHAK PERTAMA (Pemilik): M. Wilda Alfiansyah, A.Md.Kes. — Pemilik, Penanggung Jawab ANARA Studio & ANARA Tech.
-PIHAK KEDUA (Mitra Pengelola): M. Fadilah Alkadri — Manager Keuangan, Admin WhatsApp Resmi (0581-1699-699), Penanggung Jawab ANARA Edukasi.
-Alamat Usaha: Jl. AIPDA KS. Tubun (depan Gereja Immanuel), Sintang, Kalimantan Barat.
+## PASAL 2 — SKEMA BAGI HASIL OTOMATIS PER FASE
+Setiap order yang **telah lunas** dibagi otomatis ke dalam empat pos sesuai fase berjalan (**aktif saat ini: ${phaseRule.label}**):
+- **Fase 1 (Januari–April):** **40%** Jasa Pengerja · **30%** Kas Usaha · **15%** Operasional · **15%** Laba Bersih (Honor Peran Mitra **Rp300.000/bulan**).
+- **Fase 2 (Mei–September):** **45%** Jasa Pengerja · **15%** Kas Usaha · **15%** Operasional · **25%** Laba Bersih (Honor Peran Mitra **Rp500.000/bulan**).
+- **Fase 3 (Oktober–Desember & seterusnya):** **50%** Jasa Pengerja · **10%** Kas Usaha · **15%** Operasional · **25%** Laba Bersih (Honor Peran Mitra **Rp750.000/bulan**).
 
-PASAL 1 — PEMBAGIAN PERAN & PEMISAHAN KAS
-1. Pemilik memegang kendali strategis, harga resmi, skema bagi hasil, persetujuan laporan bulanan, serta pengerjaan Studio & Tech, dan TIDAK memegang kas harian.
-2. Mitra Pengelola memegang kas harian, konfirmasi pembayaran DP/pelunasan, Admin WA Resmi, pengerjaan Edukasi, serta penyusunan laporan tanggal 5, dan TIDAK mengubah skema, harga resmi, atau rekening usaha tanpa persetujuan tertulis Pemilik.
-3. Rekening Usaha Resmi: ${valOrMissing(bankAccount)}.
+## PASAL 3 — LABA BERSIH, REFERRAL, DANA DARURAT & SETTLEMENT
+- **Pembagian Laba Bersih:** **60% untuk Pemilik** dan **40% untuk Mitra Pengelola**. Jasa pengerja diberikan penuh kepada pihak yang mengerjakan order.
+- **Komisi Referral 5%:** Hanya diberikan apabila nama perujuk **tercatat saat order pertama diterima**, dan dipotong **sebelum** pembagian empat pos.
+- **Kunci Dana Darurat:** **20% dari saldo kas** dikunci otomatis sebagai Dana Darurat sampai mencapai plafon **Rp5.000.000**. Belanja tools berbayar di atas kuota hanya dilakukan jika saldo kas melebihi **Rp2.000.000**.
+- **Settlement Tanggal 5 (SOP-008 & SOP-009):** Laporan tertulis disusun Manager Keuangan dan pembayaran laba serta honor peran dilakukan setiap **tanggal 5** setelah **disetujui oleh Pemilik**.
 
-PASAL 2 — SKEMA BAGI HASIL & HONOR PERAN
-1. Skema aktif saat ini: ${phaseRule.label} (${phaseRule.period}).
-   • Fase 1 (Jan–Apr): 40% Pengerja / 30% Kas / 15% Operasional / 15% Laba (Honor Peran Mitra Rp300.000/bln).
-   • Fase 2 (Mei–Sep): 45% Pengerja / 15% Kas / 15% Operasional / 25% Laba (Honor Peran Mitra Rp500.000/bln).
-   • Fase 3 (Okt–Des dst.): 50% Pengerja / 10% Kas / 15% Operasional / 25% Laba (Honor Peran Mitra Rp750.000/bln).
-2. Laba bersih dibagi 60% untuk Pemilik dan 40% untuk Mitra Pengelola.
-3. Referral 5% hanya diberikan bila perujuk tercatat saat order diterima, dihitung sebelum empat pos.
-4. 20% saldo kas dikunci otomatis sebagai Dana Darurat hingga Rp5.000.000.
-5. Settlement & pembayaran laba serta honor dilaksanakan setiap tanggal 5 setelah disetujui Pemilik (SOP-008 & SOP-009).
-
-PASAL 3 — PERSETUJUAN ELEKTRONIK
-Persetujuan dapat diberikan dengan tanda yang dapat dikenali, termasuk secara elektronik. Bila diperlukan materai, PDF resmi ini dicetak dan ditandatangani kedua pihak.`,
+## PASAL 4 — PERSETUJUAN ELEKTRONIK
+Persetujuan atas perjanjian ini dapat diberikan dengan tanda yang dapat dikenali, termasuk **secara elektronik** melalui sistem resmi ANARA. Apabila dibutuhkan materai pada naskah kertas, berkas PDF ini dicetak dan ditandatangani kedua belah pihak.`,
     };
   }
 
@@ -257,29 +252,27 @@ Persetujuan dapat diberikan dengan tanda yang dapat dikenali, termasuk secara el
     const wHonor = Number(worker?.honor_rate || 0) > 0 ? formatIDR(Number(worker?.honor_rate)) : '[BELUM DIISI]';
     const wStart = valOrMissing(worker?.start_date);
     const fields = {
-      nama_pekerja: wName,
+      pihak_pertama: 'ANARA (M. Wilda Alfiansyah, A.Md.Kes.)',
+      pihak_kedua: wName,
       peran: wRole,
       unit: wUnit,
       honor: wHonor,
       tanggal_mulai: wStart,
     };
     return {
-      title: `Kontrak ${wRole} — ${wName}`,
+      title: `Perjanjian Kerja ${wRole} — ${wName}`,
       fields,
-      body: `KONTRAK KERJA ${wRole.toUpperCase()} ANARA
-Nomor: ${contractNumber}
-Tanggal: ${today}
+      body: `## PASAL 1 — PENUGASAN & HONOR
+- **Pihak Kedua (${wName})** bertugas sebagai **${wRole}** pada unit **${wUnit}** mulai tanggal **${wStart}**.
+- **Nilai Honor / Imbalan:** **${wHonor}** sesuai rincian tugas yang disepakati bersama ANARA (WhatsApp Pihak Kedua: **${valOrMissing(worker?.whatsapp)}**).
 
-Pihak Pertama: ANARA (M. Wilda Alfiansyah, A.Md.Kes.), Jl. AIPDA KS. Tubun, Sintang, Kalimantan Barat.
-Pihak Kedua: ${wName} · WhatsApp: ${valOrMissing(worker?.whatsapp)}
-Peran / Penugasan: ${wRole} (Unit: ${wUnit})
-Tanggal Mulai: ${wStart} · Ketentuan Honor: ${wHonor}
+## PASAL 2 — BATAS HAK AKSES & TANGGUNG JAWAB (SOP-011)
+- **Untuk Pekerja Lepas / Honorer:** Hanya mengerjakan order yang ditugaskan, mengunggah draf & file ke folder usaha resmi, serta mengisi checklist SOP. **Dilarang mengakses kas, daftar harga internal, atau data klien di luar tugasnya.**
+- **Untuk Admin Media Sosial:** Hanya mengelola kalender unggahan dari bahan yang **sudah mendapat izin tertulis klien**. **Dilarang memegang kas, menentukan harga, mengakses rekening usaha, atau membuka naskah ANARA Edukasi.**
 
-KETENTUAN BAKU ANARA (SOP-011):
-1. Pekerja Lepas hanya mengakses order yang ditugaskan, mengunggah file ke folder usaha, dan mengisi checklist SOP. Dilarang mengakses kas, daftar harga internal, atau data klien di luar penugasan.
-2. Admin Media Sosial hanya mengelola kalender unggahan dari bahan yang telah mendapat izin tertulis klien. Dilarang memegang kas, menentukan harga, mengakses rekening, atau membuka naskah ANARA Edukasi.
-3. Seluruh data klien dan naskah Edukasi bersifat rahasia dan tunduk pada pasal kerahasiaan ANARA.
-4. Jejak audit sistem tidak dapat diubah atau dihapus oleh Pekerja maupun Admin Media Sosial.`,
+## PASAL 3 — KERAHASIAAN & JEJAK AUDIT
+- Seluruh data klien, dokumen proyek, dan **terutama naskah ANARA Edukasi** bersifat **RAHASIA MUTLAK** dan tidak boleh disebarluaskan tanpa izin tertulis.
+- Setiap aktivitas di aplikasi ANARA tercatat dalam **Jejak Audit Permanen** yang tidak dapat diubah maupun dihapus oleh pekerja atau admin media sosial.`,
     };
   }
 
@@ -288,57 +281,64 @@ KETENTUAN BAKU ANARA (SOP-011):
       saluran_resmi: 'WhatsApp 0581-1699-699 (wa.me/625811699699)',
       alamat: 'Jl. AIPDA KS. Tubun (depan Gereja Immanuel), Sintang, Kalimantan Barat',
       versi: '1.1',
+      ketentuan_dp: 'DP 50% (atau 30/70)',
+      ketentuan_revisi: '2 Putaran (5 Hari Kerja)',
     };
     return {
-      title: 'Syarat dan Ketentuan Resmi ANARA (1 Halaman)',
+      title: 'Syarat dan Ketentuan Resmi Layanan ANARA (1 Halaman)',
       fields,
-      body: `SYARAT DAN KETENTUAN RESMI LAYANAN ANARA
-ANARA — Beyond Value · Studio · Edukasi · Tech
-Jl. AIPDA KS. Tubun (depan Gereja Immanuel), Sintang, Kalimantan Barat · WhatsApp Resmi: 0581-1699-699
+      body: `## 1. PENAWARAN & PENGUNCIAN HARGA (SOP-001)
+- Harga resmi tercantum pada katalog ANARA. Untuk paket kisaran, **nilai akhir dikunci pada penawaran tertulis** dan berlaku selama **7 (tujuh) hari kalender**.
 
-1. PENAWARAN & HARGA (SOP-001): Harga resmi tercantum pada katalog ANARA. Untuk paket kisaran, nilai akhir dikunci dalam penawaran tertulis dan berlaku 7 hari kalender.
-2. UANG MUKA & PELUNASAN (SOP-002): Uang muka (DP) standar 50% (atau 30%/70% untuk paket tertentu) wajib ditransfer ke rekening usaha ANARA sebelum pengerjaan dimulai. Pelunasan wajib diselesaikan sebelum penyerahan file akhir tanpa watermark. Bila 7 hari setelah tagihan pelunasan belum lunas, pekerjaan dihentikan sementara.
-3. REVISI (SOP-006): Setiap paket mencakup 2 (dua) putaran revisi dalam lingkup awal. Masukan klien disampaikan maksimal dalam 5 hari kerja sejak draf dikirim; jika melewati batas tersebut, draf dianggap disetujui.
-4. PEMBATALAN: Pembatalan oleh klien sebelum pengerjaan dimulai dikenakan potongan administrasi 10% dari nilai DP/order.
-5. KETENTUAN KHUSUS UNIT:
-   • ANARA Studio & Tech: File mentah, kode sumber, atau akses akun hanya diserahkan bila tertulis jelas pada kontrak. ANARA Tech memberikan garansi perbaikan kesalahan teknis (bug) selama 30 hari kalender.
-   • ANARA Edukasi: Bersifat pendampingan akademik tanpa jaminan kelulusan. Seluruh naskah dan data mahasiswa bersifat rahasia mutlak, tidak masuk portofolio, dan tidak dipublikasikan.
-6. PERSETUJUAN ELEKTRONIK: Persetujuan digital melalui tautan resmi ANARA dan konfirmasi WhatsApp 0581-1699-699 sah dan mengikat para pihak.`,
+## 2. UANG MUKA (DP) & PELUNASAN (SOP-002)
+- **Uang Muka (DP)** sebesar **50%** (atau **30% / 70%** untuk paket tertentu) wajib dibayarkan ke **rekening usaha resmi ANARA** sebelum pekerjaan dimulai.
+- **Pelunasan sisa tagihan** wajib diselesaikan **sebelum file akhir tanpa watermark dibuka/diserahkan**.
+- Jika lewat **7 (tujuh) hari** setelah tagihan pelunasan terbit belum dibayar, pengerjaan **dihentikan sementara**.
+
+## 3. REVISI & PEMBATALAN (SOP-006)
+- Setiap pesanan sudah termasuk **2 (dua) putaran revisi** dalam lingkup kerja awal.
+- Masukan revisi dari klien disampaikan paling lambat **5 (lima) hari kerja** sejak draf dikirim; jika melewati batas tersebut, **draf dianggap telah disetujui**.
+- Pembatalan pesanan oleh klien **sebelum pekerjaan dimulai** dikenakan potongan administrasi sebesar **10%**.
+
+## 4. KETENTUAN KHUSUS UNIT & PRIVASI
+- **ANARA Studio & ANARA Tech:** File mentah (raw file), kode sumber (source code), atau akses akun **hanya diserahkan apabila tertulis secara jelas di dalam kontrak**.
+- **Garansi ANARA Tech:** Tersedia garansi perbaikan kesalahan teknis (bug) selama **30 (tiga puluh) hari kalender** sejak serah terima.
+- **ANARA Edukasi:** Layanan merupakan **pendampingan akademik tanpa jaminan kelulusan**. Seluruh naskah dan data mahasiswa bersifat **RAHASIA MUTLAK**, tidak masuk portofolio, dan tidak dipublikasikan ke media sosial.`,
     };
   }
 
   const unitExtra =
     templateCode === '04'
-      ? `KETENTUAN KHUSUS ANARA STUDIO (SOP-003):
-• Draf awal dikirim dengan tanda air (watermark). File akhir bersih tanpa watermark dibuka segera setelah pelunasan dikonfirmasi Manager Keuangan.
-• File proyek mentah (raw footage/project file) hanya diserahkan apabila tertulis secara eksplisit pada rincian lingkup di atas.`
+      ? `## PASAL 5 — KETENTUAN KHUSUS ANARA STUDIO (SOP-003)
+- Seluruh draf pratinjau dikirimkan dengan **tanda air (watermark)**. **File akhir bersih tanpa watermark** langsung dibuka setelah pelunasan dikonfirmasi oleh Manager Keuangan ANARA.
+- **File proyek mentah (raw footage / project file)** hanya diserahkan apabila tertulis secara tegas pada rincian lingkup di atas.`
       : templateCode === '05'
-      ? `KETENTUAN KHUSUS ANARA TECH (SOP-005):
-• Domain / Tautan Target: ${valOrMissing(order?.tech_domain)}
-• Penyerahan Kode Sumber / Akun: ${order?.include_source_code ? 'TERMASUK sesuai kesepakatan tertulis' : 'TIDAK TERMASUK (kecuali diperjanjikan tertulis terpisah)'}
-• Garansi Teknis: ANARA Tech memberikan garansi perbaikan kesalahan teknis (bug) selama 30 (tiga puluh) hari kalender sejak serah terima.`
+      ? `## PASAL 5 — KETENTUAN KHUSUS ANARA TECH (SOP-005)
+- **Target Domain / Tautan Aplikasi:** **${valOrMissing(order?.tech_domain)}**.
+- **Penyerahan Kode Sumber & Akun:** **${order?.include_source_code ? 'TERMASUK sesuai kesepakatan kontrak' : 'TIDAK TERMASUK (hanya diserahkan bila disepakati tertulis terpisah)'}**.
+- **Garansi Teknis 30 Hari:** ANARA Tech memberikan garansi perbaikan kesalahan teknis (*bug*) selama **30 (tiga puluh) hari kalender** terhitung sejak tanggal serah terima.`
       : templateCode === '06'
-      ? `KETENTUAN KHUSUS ANARA EDUKASI (SOP-004):
-• Jalur Mahasiswa: ${order?.edu_track ? String(order.edu_track).toUpperCase() : '[BELUM DIISI]'}
-• Institusi / Kampus: ${valOrMissing(order?.edu_campus)}
-• Jenis Naskah: ${valOrMissing(order?.edu_doc_type)}
-• Sifat Layanan: Layanan merupakan PENDAMPINGAN penyusunan naskah akademik dan TIDAK memberikan jaminan kelulusan.
-• Kerahasiaan Mutlak: Naskah dan identitas mahasiswa dirahasiakan penuh, tidak dimasukkan ke portofolio, dan tidak diunggah ke media sosial.`
-      : `KETENTUAN LAYANAN LINTAS UNIT ANARA:
-• Pengerjaan dikoordinasikan sesuai SOP-ANARA-001 sampai SOP-ANARA-011 dengan satu penanggung jawab utama.
-• File mentah, kode sumber, atau akun hanya diserahkan jika tercantum tertulis pada kontrak ini.`;
+      ? `## PASAL 5 — KETENTUAN KHUSUS & KERAHASIAAN ANARA EDUKASI (SOP-004)
+- **Jalur Mahasiswa:** **${order?.edu_track ? String(order.edu_track).toUpperCase() : '[BELUM DIISI]'}** · **Kampus:** **${valOrMissing(order?.edu_campus)}** · **Jenis Naskah:** **${valOrMissing(order?.edu_doc_type)}**.
+- **Sifat Layanan:** Layanan ini adalah **pendampingan penyusunan naskah akademik** dan **TIDAK memberikan jaminan kelulusan**.
+- **Kerahasiaan Mutlak:** Seluruh naskah dan identitas mahasiswa dijaga **RAHASIA 100%**, tidak pernah dimasukkan ke portofolio, dan **tidak diunggah ke media sosial ANARA**.`
+      : `## PASAL 5 — KETENTUAN SERAH TERIMA LINTAS UNIT
+- Pekerjaan dilaksanakan sesuai **SOP-ANARA-001 sampai SOP-ANARA-011** oleh satu penanggung jawab utama.
+- **File mentah, kode sumber, atau akun** hanya diserahkan apabila tertulis jelas dalam perjanjian ini.`;
 
   const fields: Record<string, string> = {
     nomor_kontrak: contractNumber,
-    nama_klien: clientName,
+    pihak_pertama: 'ANARA — Beyond Value (Sintang, Kalbar)',
+    pihak_kedua: clientName,
     whatsapp_klien: clientWa,
+    nomor_order: valOrMissing(order?.order_number),
     paket: packageName,
     tenggat: deadline,
     nilai_akhir: finalAmount,
     skema_dp: dpScheme,
     nominal_dp: dpAmount,
     sisa_pelunasan: remAmount,
-    jumlah_revisi: `${maxRevisions} putaran`,
+    jumlah_revisi: `${maxRevisions} putaran (maks. 5 hari kerja)`,
     rekening_usaha: valOrMissing(bankAccount),
   };
 
@@ -355,33 +355,30 @@ Jl. AIPDA KS. Tubun (depan Gereja Immanuel), Sintang, Kalimantan Barat · WhatsA
   return {
     title: `${CONTRACT_TEMPLATES.find((t) => t.code === templateCode)?.name || 'Kontrak Layanan'} — ${clientName}`,
     fields,
-    body: `PERJANJIAN LAYANAN RESMI ANARA
-Nomor: ${contractNumber}
-Tanggal Terbit: ${today}
+    body: `## PASAL 1 — RUANG LINGKUP PEKERJAAN (SOP-001)
+- **Nomor Pesanan:** **${valOrMissing(order?.order_number)}** · **Paket Layanan:** **${packageName}**.
+- **Ringkasan Brief & Kebutuhan:** ${brief}.
+- **Target Tenggat Penyelesaian:** **${deadline}**.
 
-PIHAK PERTAMA: ANARA (Beyond Value) — Jl. AIPDA KS. Tubun (depan Gereja Immanuel), Sintang, Kalimantan Barat · WhatsApp Resmi: 0581-1699-699.
-PIHAK KEDUA (KLIEN): ${clientName} · WhatsApp: ${clientWa}.
+## PASAL 2 — NILAI PEKERJAAN & JADWAL PEMBAYARAN (SOP-002)
+- **Total Nilai Disepakati:** **${finalAmount}** dengan skema pembayaran **${dpScheme}**.
+- **Uang Muka (DP):** **${dpAmount}** — wajib ditransfer sebelum pengerjaan dimulai.
+- **Pelunasan Sisa Tagihan:** **${remAmount}** — wajib lunas **sebelum file akhir tanpa watermark diserahkan**.
+- **Rekening Usaha Resmi ANARA:** **${valOrMissing(bankAccount)}** (konfirmasi pembayaran hanya melalui Manager Keuangan & WhatsApp Resmi **0581-1699-699**).
+- **Batas Keterlambatan:** Apabila melewati **7 (tujuh) hari** sejak tagihan pelunasan terbit belum dilakukan pembayaran, pekerjaan **dihentikan sementara**.
 
-1. RINCIAN PESANAN & LINGKUP
-   • Nomor Order: ${valOrMissing(order?.order_number)}
-   • Paket Layanan: ${packageName}
-   • Ringkasan Brief: ${brief}
-   • Tenggat Target: ${deadline}
+## PASAL 3 — KETENTUAN REVISI (SOP-006)
+- Paket ini sudah mencakup **${maxRevisions} (dua) putaran revisi** yang masih berada di dalam lingkup brief awal.
+- Klien menyampaikan masukan revisi paling lambat **5 (lima) hari kerja** sejak draf diterima. Apabila melewati batas tersebut tanpa tanggapan, **draf dianggap telah disetujui**.
 
-2. NILAI PEKERJAAN & KETENTUAN PEMBAYARAN (SOP-002)
-   • Nilai Akhir Disepakati: ${finalAmount}
-   • Skema Pembayaran: ${dpScheme} — Uang Muka (DP): ${dpAmount} | Pelunasan: ${remAmount}
-   • Rekening Usaha Resmi: ${valOrMissing(bankAccount)}
-   • Pengerjaan dimulai setelah DP dikonfirmasi Manager Keuangan. File akhir tanpa watermark diserahkan setelah pelunasan lunas. Bila 7 hari setelah tagihan pelunasan belum dibayar, pekerjaan dihentikan sementara.
+## PASAL 4 — PEMBATALAN PESANAN
+- Apabila klien membatalkan pesanan **sebelum pengerjaan dimulai**, pengembalian dana dikenakan potongan biaya administrasi sebesar **10%**.
+- Apabila pengerjaan sudah berjalan, dana DP yang telah masuk tidak dapat dikembalikan karena telah digunakan untuk alokasi produksi.
 
-3. REVISI & PEMBATALAN (SOP-006)
-   • Termasuk ${maxRevisions} (dua) putaran revisi dalam lingkup awal. Masukan klien maksimal 5 hari kerja sejak draf dikirim atau draf dianggap diterima.
-   • Pembatalan sebelum pengerjaan dimulai dikenakan potongan 10%.
+${unitExtra}
 
-4. ${unitExtra}
-
-5. PERSETUJUAN DIGITAL
-Persetujuan diberikan secara elektronik melalui tautan aman ANARA dengan pencantuman nama terang dan kode konfirmasi WhatsApp, lengkap dengan pencatatan waktu, versi dokumen, dan jejak teknis. Apabila para pihak memerlukan materai kertas, PDF resmi ini dapat dicetak dan ditandatangani.`,
+## PASAL 6 — PERSETUJUAN DIGITAL & KEABSAHAN
+Perjanjian ini sah dan mengikat kedua belah pihak setelah Pihak Kedua memberikan **persetujuan elektronik** (pencantuman nama terang dan kode verifikasi WhatsApp) melalui sistem resmi ANARA, lengkap dengan pencatatan waktu, versi dokumen, dan alamat IP. Apabila diperlukan materai fisik, dokumen PDF ini dapat dicetak dan ditandatangani di atas materai **Rp10.000**.`,
   };
 }
 

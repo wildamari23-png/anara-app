@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   CreditCard,
   Download,
+  ReceiptText,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { ContractItem, OrderRecord, PublicInfo } from '../lib/types';
@@ -23,6 +24,7 @@ import {
   formatIDR,
 } from '../lib/format';
 import { ContractDocumentModal } from '../components/ContractDocumentModal';
+import { InvoiceDocumentData, InvoiceDocumentModal } from '../components/InvoiceDocumentModal';
 
 interface TrackOrderPageProps {
   initialOrderNumber?: string;
@@ -46,8 +48,9 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     paymentInfo: PublicInfo;
   } | null>(null);
 
-  // Contract Signing state
+  // Contract & Invoice preview states
   const [previewContract, setPreviewContract] = useState<ContractItem | null>(null);
+  const [previewInvoice, setPreviewInvoice] = useState<InvoiceDocumentData | null>(null);
   const [signerName, setSignerName] = useState('');
   const [verifyCode, setVerifyCode] = useState('');
   const [signing, setSigning] = useState(false);
@@ -383,23 +386,47 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                           </div>
                           <div className="font-mono text-[11px] text-[#737373]">{inv.invoice_number}</div>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right space-y-1">
                           <div className="font-display font-bold text-sm text-[#0A0A0B]">{formatIDR(inv.amount)}</div>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                              inv.status === 'paid'
-                                ? 'bg-[#0F9D76]/12 text-[#0F9D76]'
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                inv.status === 'paid'
+                                  ? 'bg-[#0F9D76]/12 text-[#0F9D76]'
+                                  : inv.status === 'pending_verification'
+                                  ? 'bg-[#1FA2FF]/12 text-[#0077CC]'
+                                  : 'bg-[#C6A15B]/15 text-[#9A7836]'
+                              }`}
+                            >
+                              {inv.status === 'paid'
+                                ? 'Lunas Dikonfirmasi'
                                 : inv.status === 'pending_verification'
-                                ? 'bg-[#1FA2FF]/12 text-[#0077CC]'
-                                : 'bg-[#C6A15B]/15 text-[#9A7836]'
-                            }`}
-                          >
-                            {inv.status === 'paid'
-                              ? 'Lunas Dikonfirmasi'
-                              : inv.status === 'pending_verification'
-                              ? 'Menunggu Verifikasi'
-                              : 'Belum Dibayar'}
-                          </span>
+                                ? 'Menunggu Verifikasi'
+                                : 'Belum Dibayar'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewInvoice({
+                                  ...inv,
+                                  order_number: data.order.order_number,
+                                  client_name: data.order.client_name,
+                                  client_whatsapp: data.order.client_whatsapp,
+                                  package_name: data.order.package_name,
+                                  unit: data.order.unit,
+                                  final_amount: data.order.final_amount,
+                                  dp_scheme: data.order.dp_scheme,
+                                  bank_name: data.paymentInfo.bankName,
+                                  bank_account_number: data.paymentInfo.bankAccountNumber,
+                                  bank_account_holder: data.paymentInfo.bankAccountHolder,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0A0A0B] text-white text-[10px] font-semibold hover:bg-zinc-800 transition"
+                            >
+                              <ReceiptText className="w-3 h-3" />
+                              <span>{inv.status === 'paid' ? 'Kuitansi PDF' : 'Invoice PDF'}</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -535,6 +562,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
       )}
 
       <ContractDocumentModal contract={previewContract} onClose={() => setPreviewContract(null)} />
+      <InvoiceDocumentModal invoice={previewInvoice} onClose={() => setPreviewInvoice(null)} />
     </div>
   );
 };

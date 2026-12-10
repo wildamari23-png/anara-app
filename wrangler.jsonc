@@ -28,6 +28,7 @@
     "APP_NAME": "ANARA",
     "APP_TAGLINE": "Beyond Value",
     "OFFICIAL_WHATSAPP": "0581-1699-699",
-    "OFFICIAL_WA_LINK": "https://wa.me/625811699699"
+    "OFFICIAL_WA_LINK": "https://wa.me/625811699699",
+    "VAPID_PUBLIC_KEY": "BJxtW6phoW_XF8vBDPc_32YJzcFlSs0DQY0ARLb0vxjfpne0LqdJFYvpP5s9TinrXs1A_0FNg_DtmvjYaglcQt8"
   }
 }

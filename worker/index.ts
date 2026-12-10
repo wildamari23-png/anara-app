@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { sendWebPush } from './webpush';
 import {
   CONTRACT_TEMPLATES,
   PHASE_RULES,
@@ -23,6 +24,8 @@ interface Env {
   OFFICIAL_WHATSAPP?: string;
   OFFICIAL_WA_LINK?: string;
   SESSION_SECRET?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_JWK?: string;
 }
 
 interface AuthUser {
@@ -149,6 +152,33 @@ async function queueAutomationNotification(
     .prepare("UPDATE automation_rules SET last_run_at = datetime('now') WHERE event_key = ?")
     .bind(ruleKey)
     .run();
+}
+
+async function broadcastPushToInternal(
+  env: Env,
+  payload: { title: string; body: string; url?: string; tag?: string; orderNumber?: string }
+): Promise<{ sent: number; failed: number }> {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_JWK) {
+    return { sent: 0, failed: 0 };
+  }
+  const subs = await env.DB.prepare(
+    "SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE is_active = 1 AND user_role IN ('owner', 'partner')"
+  ).all<{ id: string; endpoint: string; p256dh: string; auth: string }>();
+
+  let sent = 0;
+  let failed = 0;
+  for (const s of subs.results || []) {
+    const res = await sendWebPush(s, payload, env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_JWK);
+    if (res.ok) {
+      sent++;
+    } else {
+      failed++;
+      if (res.gone) {
+        await env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(s.id).run();
+      }
+    }
+  }
+  return { sent, failed };
 }
 
 // ============================================================
@@ -349,6 +379,20 @@ app.post('/api/public/orders', async (c) => {
     orderId,
     `Pesanan baru ${orderNumber} (${pkg.name}) dibuat dengan kontrak otomatis ${contractNumber}.`
   );
+
+  // Send background Push Notification to Owner & Partner mobile devices
+  const pushPromise = broadcastPushToInternal(c.env, {
+    title: `Order Baru ANARA: ${orderNumber}`,
+    body: `${String(client_name).trim()} memesan ${String(pkg.name)} (${formatIDR(quotedAmount)}). Ketuk untuk cek brief & kontrak.`,
+    url: '/',
+    tag: `order-${orderNumber}`,
+    orderNumber,
+  });
+  try {
+    c.executionCtx.waitUntil(pushPromise);
+  } catch {
+    await pushPromise;
+  }
 
   return c.json(
     {
@@ -1485,6 +1529,151 @@ app.get('/api/audit', async (c) => {
 
   const logs = await c.env.DB.prepare('SELECT * FROM audit_log ORDER BY created_at DESC LIMIT 80').all();
   return c.json({ logs: logs.results || [] });
+});
+
+// ============================================================
+// 9B. INVOICES & RECEIPTS MODULE
+// ============================================================
+app.get('/api/invoices', async (c) => {
+  const user = requireInternal(c, ['owner', 'partner']);
+  if (!user) return c.json({ error: 'Hanya Pemilik dan Manager Keuangan yang dapat mengakses daftar invoice.' }, 403);
+
+  const rows = await c.env.DB.prepare(
+    `SELECT i.*, o.order_number, o.client_name, o.client_whatsapp, o.package_name, o.unit, o.final_amount, o.dp_scheme
+     FROM invoices i
+     JOIN orders o ON o.id = i.order_id
+     ORDER BY i.created_at DESC`
+  ).all();
+  const s = await getSettingsMap(c.env.DB);
+
+  return c.json({
+    invoices: rows.results || [],
+    bankInfo: {
+      bankName: s.bank_name || 'Rekening Usaha ANARA',
+      bankAccountNumber: s.bank_account_number || '[BELUM DIISI]',
+      bankAccountHolder: s.bank_account_holder || 'ANARA (Rekening Usaha)',
+    },
+  });
+});
+
+app.post('/api/invoices', async (c) => {
+  const user = requireInternal(c, ['owner', 'partner']);
+  if (!user) return c.json({ error: 'Hanya Pemilik dan Manager Keuangan yang dapat menerbitkan invoice.' }, 403);
+
+  const { order_id, invoice_type, amount, due_date } = await c.req.json();
+  if (!order_id || !invoice_type) return c.json({ error: 'Order dan jenis invoice wajib diisi.' }, 400);
+
+  const order = await c.env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(order_id).first<Record<string, unknown>>();
+  if (!order) return c.json({ error: 'Order tidak ditemukan.' }, 404);
+
+  const invAmount =
+    Number(amount) > 0
+      ? Number(amount)
+      : invoice_type === 'dp'
+      ? Number(order.dp_amount)
+      : Number(order.remaining_amount);
+
+  const suffix = invoice_type === 'dp' ? 'DP' : 'LN';
+  const existingCount = await c.env.DB.prepare('SELECT COUNT(*) as c FROM invoices WHERE order_id = ? AND invoice_type = ?')
+    .bind(order_id, invoice_type)
+    .first<{ c: number }>();
+  const extraIdx = (existingCount?.c || 0) > 0 ? `-${(existingCount?.c || 0) + 1}` : '';
+  const invNumber = `INV-${order.order_number}-${suffix}${extraIdx}`;
+  const invId = generateId('inv');
+  const due = due_date || new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+
+  await c.env.DB.prepare(
+    `INSERT INTO invoices (id, invoice_number, order_id, invoice_type, amount, due_date, status)
+     VALUES (?, ?, ?, ?, ?, ?, 'unpaid')`
+  )
+    .bind(invId, invNumber, order_id, invoice_type, invAmount, due)
+    .run();
+
+  await writeAudit(
+    c.env.DB,
+    user,
+    'CREATE_INVOICE',
+    'invoices',
+    invId,
+    `Menerbitkan ${invNumber} (${invoice_type.toUpperCase()} ${formatIDR(invAmount)}) untuk ${order.order_number}.`
+  );
+
+  return c.json({ ok: true, invoice_id: invId, invoice_number: invNumber }, 201);
+});
+
+// ============================================================
+// 9C. WEB PUSH NOTIFICATIONS (ANDROID & iOS PWA BACKGROUND)
+// ============================================================
+app.get('/api/push/public-key', (c) => {
+  return c.json({
+    publicKey: c.env.VAPID_PUBLIC_KEY || '',
+    enabled: Boolean(c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_JWK),
+  });
+});
+
+app.get('/api/push/status', async (c) => {
+  const user = requireInternal(c, ['owner', 'partner']);
+  if (!user) return c.json({ error: 'Autentikasi diperlukan.' }, 401);
+
+  const total = await c.env.DB.prepare('SELECT COUNT(*) as c FROM push_subscriptions WHERE is_active = 1').first<{ c: number }>();
+  const mine = await c.env.DB.prepare('SELECT COUNT(*) as c FROM push_subscriptions WHERE is_active = 1 AND profile_id = ?')
+    .bind(user.id)
+    .first<{ c: number }>();
+
+  return c.json({
+    subscriptionsCount: total?.c ?? 0,
+    myDevices: mine?.c ?? 0,
+  });
+});
+
+app.post('/api/push/subscribe', async (c) => {
+  const user = requireInternal(c, ['owner', 'partner']);
+  if (!user) return c.json({ error: 'Hanya Pemilik dan Mitra yang dapat berlangganan notifikasi order.' }, 403);
+
+  const { endpoint, keys, device_info } = await c.req.json();
+  if (!endpoint || !keys?.p256dh || !keys?.auth) {
+    return c.json({ error: 'Data langganan push perangkat tidak lengkap.' }, 400);
+  }
+
+  await c.env.DB.prepare(
+    `INSERT INTO push_subscriptions (id, profile_id, user_name, user_role, endpoint, p256dh, auth, device_info, is_active, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now'))
+     ON CONFLICT(endpoint) DO UPDATE SET
+       profile_id = excluded.profile_id,
+       user_name = excluded.user_name,
+       user_role = excluded.user_role,
+       p256dh = excluded.p256dh,
+       auth = excluded.auth,
+       device_info = excluded.device_info,
+       is_active = 1,
+       updated_at = datetime('now')`
+  )
+    .bind(generateId('psh'), user.id, user.name, user.role, endpoint, keys.p256dh, keys.auth, device_info || 'Mobile PWA')
+    .run();
+
+  const total = await c.env.DB.prepare('SELECT COUNT(*) as c FROM push_subscriptions WHERE is_active = 1').first<{ c: number }>();
+  return c.json({ ok: true, activeDevices: total?.c ?? 1 });
+});
+
+app.post('/api/push/test', async (c) => {
+  const user = requireInternal(c, ['owner', 'partner']);
+  if (!user) return c.json({ error: 'Autentikasi diperlukan.' }, 401);
+
+  const result = await broadcastPushToInternal(c.env, {
+    title: 'ANARA — Tes Notifikasi HP Berhasil!',
+    body: `Halo ${user.name.split(',')[0]}, notifikasi order baru ANARA sudah aktif dan akan berbunyi meski HP ditutup.`,
+    url: '/',
+    tag: 'anara-test',
+  });
+
+  return c.json({
+    ok: result.sent > 0,
+    ...result,
+    message:
+      result.sent > 0
+        ? `Notifikasi tes terkirim ke ${result.sent} perangkat HP! Periksa bilah notifikasi Anda.`
+        : 'Belum ada perangkat aktif atau kunci push sedang diproses. Ketuk "Aktifkan di HP Ini" terlebih dahulu.',
+  });
 });
 
 // ============================================================

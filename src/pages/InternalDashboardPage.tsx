@@ -20,8 +20,12 @@ import {
   FileText,
   Sparkles,
   UserPlus,
+  ReceiptText,
+  BellRing,
+  Bell,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { enableBackgroundPushNotifications, getPushEnvironmentInfo } from '../lib/push';
 import {
   AuditLogItem,
   AuthUser,
@@ -45,8 +49,9 @@ import {
   formatIDR,
 } from '../lib/format';
 import { ContractDocumentModal } from '../components/ContractDocumentModal';
+import { InvoiceDocumentData, InvoiceDocumentModal } from '../components/InvoiceDocumentModal';
 
-type InternalTab = 'overview' | 'kanban' | 'contracts' | 'finance' | 'automation' | 'settings';
+type InternalTab = 'overview' | 'kanban' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
 
 interface InternalDashboardPageProps {
   user: AuthUser | null;
@@ -63,6 +68,19 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [contractsData, setContractsData] = useState<Awaited<ReturnType<typeof api.getContracts>> | null>(null);
   const [previewContract, setPreviewContract] = useState<ContractItem | null>(null);
+  const [invoicesData, setInvoicesData] = useState<Awaited<ReturnType<typeof api.getInvoices>> | null>(null);
+  const [previewInvoice, setPreviewInvoice] = useState<InvoiceDocumentData | null>(null);
+  const [invOrderId, setInvOrderId] = useState('');
+  const [invType, setInvType] = useState<'dp' | 'pelunasan'>('dp');
+  const [invDueDate, setInvDueDate] = useState(() => new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10));
+  const [invFilter, setInvFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
+
+  // Web Push notification states
+  const [pushStatus, setPushStatus] = useState<{ subscriptionsCount: number; myDevices: number }>({
+    subscriptionsCount: 0,
+    myDevices: 0,
+  });
+  const [pushLoading, setPushLoading] = useState(false);
   const [financeData, setFinanceData] = useState<Awaited<ReturnType<typeof api.getFinance>> | null>(null);
   const [autoData, setAutoData] = useState<{ rules: AutomationRule[]; notifications: NotificationLog[] } | null>(null);
   const [mediaItems, setMediaItems] = useState<MediaCalendarItem[]>([]);
@@ -119,18 +137,23 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
       }
 
       if (user.role === 'owner' || user.role === 'partner') {
-        const [ctr, fin, aut, set, aud] = await Promise.all([
+        const [ctr, fin, aut, set, aud, invRes, pStat] = await Promise.all([
           api.getContracts(),
           api.getFinance(),
           api.getAutomation(),
           api.getSettings(),
           api.getAuditLogs(),
+          api.getInvoices(),
+          api.getPushStatus().catch(() => ({ subscriptionsCount: 0, myDevices: 0 })),
         ]);
         setContractsData(ctr);
         setFinanceData(fin);
         setAutoData(aut);
         setSettingsData(set);
         setAuditLogs(aud.logs);
+        setInvoicesData(invRes);
+        setPushStatus(pStat);
+        if (!invOrderId && ordRes.orders.length > 0) setInvOrderId(ordRes.orders[0].id);
         setBankName(set.settings.bank_name || '');
         setBankNumber(set.settings.bank_account_number || '');
         setActivePhaseInput(set.settings.active_phase || '1');
@@ -181,11 +204,39 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const tabs: Array<{ id: InternalTab; label: string; icon: React.ReactNode; show: boolean }> = [
     { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard className="w-4 h-4" />, show: true },
     { id: 'kanban', label: 'Papan Order', icon: <Kanban className="w-4 h-4" />, show: true },
+    { id: 'invoices', label: 'Invoice', icon: <ReceiptText className="w-4 h-4" />, show: isExecutive },
     { id: 'contracts', label: '7 Kontrak', icon: <FileSignature className="w-4 h-4" />, show: isExecutive },
     { id: 'finance', label: 'Keuangan', icon: <Wallet className="w-4 h-4" />, show: isExecutive },
     { id: 'automation', label: 'Automasi & Medsos', icon: <Zap className="w-4 h-4" />, show: isExecutive || user.role === 'social_admin' },
     { id: 'settings', label: 'Aturan & Audit', icon: <Settings className="w-4 h-4" />, show: isExecutive },
   ];
+
+  const handleEnablePush = async () => {
+    setPushLoading(true);
+    try {
+      const res = await enableBackgroundPushNotifications();
+      notify(res.ok ? 'ok' : 'err', res.message);
+      if (res.ok) await refreshAll();
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Gagal mengaktifkan notifikasi HP.');
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setPushLoading(true);
+    try {
+      const res = await api.sendTestPush();
+      notify(res.sent > 0 ? 'ok' : 'err', res.message);
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Gagal mengirim tes notifikasi.');
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const pushEnv = getPushEnvironmentInfo();
 
   // Finance Calculator computation
   const simPhaseCfg = PHASE_CONFIG[simPhase];
@@ -236,12 +287,45 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
             <p className="text-xs text-[#737373]">{user.title}</p>
           </div>
 
-          <button
-            onClick={onOpenLogin}
-            className="self-start sm:self-center px-4 py-2 rounded-full bg-[#F7F7F5] hover:bg-zinc-200 border border-black/[0.08] text-xs font-semibold text-[#0A0A0B] transition"
-          >
-            Ganti Peran / Akun
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            {isExecutive && (
+              <>
+                <button
+                  onClick={handleEnablePush}
+                  disabled={pushLoading}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition active:scale-95 ${
+                    pushStatus.myDevices > 0
+                      ? 'bg-[#0F9D76]/12 text-[#0F9D76] border border-[#0F9D76]/30'
+                      : 'bg-aura-gradient text-white shadow-sm'
+                  }`}
+                >
+                  {pushStatus.myDevices > 0 ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+                  <span>
+                    {pushLoading
+                      ? 'Memproses...'
+                      : pushStatus.myDevices > 0
+                      ? `Notif HP Aktif (${pushStatus.subscriptionsCount})`
+                      : 'Aktifkan Notif HP'}
+                  </span>
+                </button>
+                {pushStatus.subscriptionsCount > 0 && (
+                  <button
+                    onClick={handleTestPush}
+                    disabled={pushLoading}
+                    className="px-3 py-2 rounded-full bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 transition"
+                  >
+                    Tes Notif
+                  </button>
+                )}
+              </>
+            )}
+            <button
+              onClick={onOpenLogin}
+              className="px-4 py-2 rounded-full bg-[#F7F7F5] hover:bg-zinc-200 border border-black/[0.08] text-xs font-semibold text-[#0A0A0B] transition"
+            >
+              Ganti Peran / Akun
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Sub-Tabs */}
@@ -280,6 +364,56 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
          ============================================================ */}
       {tab === 'overview' && summary && (
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+          {/* Background HP Push Notification Callout (Android & iOS) */}
+          {isExecutive && (
+            <div className="bg-white rounded-3xl p-5 border border-[#7C3AED]/20 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-aura-gradient text-white flex items-center justify-center shrink-0 shadow-md shadow-[#7C3AED]/20">
+                  <BellRing className="w-5 h-5" />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-sm font-display font-bold text-[#0A0A0B]">
+                      Notifikasi Order Baru di HP (Tetap Masuk Walau Layar Mati)
+                    </h2>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        pushStatus.subscriptionsCount > 0
+                          ? 'bg-[#0F9D76]/12 text-[#0F9D76]'
+                          : 'bg-[#C6A15B]/15 text-[#9A7836]'
+                      }`}
+                    >
+                      {pushStatus.subscriptionsCount} Perangkat Terhubung
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#737373] leading-relaxed">
+                    Setiap kali klien mengirim <strong>pesanan baru</strong>, <strong>menyetujui kontrak</strong>, atau{' '}
+                    <strong>mengunggah bukti transfer</strong>, notifikasi Web Push otomatis berbunyi di HP Android &
+                    iOS Anda walaupun browser ditutup.
+                    {pushEnv.isIos && !pushEnv.isStandalone
+                      ? ' (iPhone/iPad: ketuk Bagikan → Tambah ke Layar Utama dulu, lalu buka dari ikon ANARA untuk mengaktifkan Push).'
+                      : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={handleEnablePush}
+                  disabled={pushLoading}
+                  className="px-4 py-2.5 rounded-2xl bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 active:scale-95 transition"
+                >
+                  {pushLoading ? 'Memproses...' : pushStatus.myDevices > 0 ? 'Perbarui Izin HP' : 'Aktifkan di HP Ini'}
+                </button>
+                <button
+                  onClick={handleTestPush}
+                  disabled={pushLoading || pushStatus.subscriptionsCount === 0}
+                  className="px-4 py-2.5 rounded-2xl bg-[#F7F7F5] border border-black/10 text-[#0A0A0B] text-xs font-semibold hover:bg-zinc-200 disabled:opacity-40 transition"
+                >
+                  Kirim Tes Push
+                </button>
+              </div>
+            </div>
+          )}
           {/* KPI Cards */}
           {summary.finance ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -714,6 +848,225 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                 )}
               </motion.div>
             )}
+          </div>
+        </motion.div>
+      )}
+
+      {/* ============================================================
+          TAB 2B: INVOICE & KUITANSI RESMI ANARA
+         ============================================================ */}
+      {tab === 'invoices' && invoicesData && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+          {/* Summary KPI Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white rounded-3xl p-5 border border-black/[0.06]">
+              <span className="text-[10px] font-label text-[#737373]">TAGIHAN BELUM LUNAS</span>
+              <div className="text-2xl font-display font-bold text-[#C6A15B] mt-1">
+                {formatIDR(
+                  invoicesData.invoices
+                    .filter((i) => i.status !== 'paid')
+                    .reduce((s, i) => s + Number(i.amount || 0), 0)
+                )}
+              </div>
+              <p className="text-[11px] text-[#737373] mt-0.5">
+                {invoicesData.invoices.filter((i) => i.status !== 'paid').length} tagihan aktif
+              </p>
+            </div>
+            <div className="bg-white rounded-3xl p-5 border border-black/[0.06]">
+              <span className="text-[10px] font-label text-[#737373]">TOTAL KUITANSI LUNAS</span>
+              <div className="text-2xl font-display font-bold text-[#0F9D76] mt-1">
+                {formatIDR(
+                  invoicesData.invoices
+                    .filter((i) => i.status === 'paid')
+                    .reduce((s, i) => s + Number(i.amount || 0), 0)
+                )}
+              </div>
+              <p className="text-[11px] text-[#737373] mt-0.5">
+                {invoicesData.invoices.filter((i) => i.status === 'paid').length} kuitansi terverifikasi
+              </p>
+            </div>
+            <div className="bg-[#0A0A0B] text-white rounded-3xl p-5">
+              <span className="text-[10px] font-label text-[#C6A15B]">REKENING USAHA RESMI</span>
+              <div className="text-sm font-bold mt-1">{invoicesData.bankInfo.bankName}</div>
+              <div className="font-mono text-xs text-zinc-300 mt-0.5">{invoicesData.bankInfo.bankAccountNumber}</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Generate Invoice Form */}
+            <div className="lg:col-span-4 bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4 h-fit">
+              <div>
+                <span className="text-[10px] font-label text-[#7C3AED] font-bold">TERBITKAN TAGIHAN RESMI</span>
+                <h2 className="text-lg font-display font-bold text-[#0A0A0B] mt-0.5">Buat Invoice Baru</h2>
+                <p className="text-xs text-[#737373] mt-1">
+                  Nominal DP atau Pelunasan otomatis mengikuti nilai kontrak order dan siap dicetak PDF atau dikirim via WhatsApp.
+                </p>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold mb-1">Pilih Pesanan (Order)</label>
+                  <select
+                    value={invOrderId}
+                    onChange={(e) => setInvOrderId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
+                  >
+                    {orders.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.order_number} · {o.client_name} ({formatIDR(o.final_amount)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {(['dp', 'pelunasan'] as const).map((tp) => (
+                    <button
+                      type="button"
+                      key={tp}
+                      onClick={() => setInvType(tp)}
+                      className={`py-2.5 rounded-xl font-semibold border transition ${
+                        invType === tp
+                          ? 'bg-[#0A0A0B] text-white border-[#0A0A0B]'
+                          : 'bg-[#F7F7F5] text-[#0A0A0B] border-black/10'
+                      }`}
+                    >
+                      {tp === 'dp' ? 'Tagihan DP' : 'Pelunasan'}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block font-semibold mb-1">Tanggal Jatuh Tempo</label>
+                  <input
+                    type="date"
+                    value={invDueDate}
+                    onChange={(e) => setInvDueDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
+                  />
+                </div>
+
+                <button
+                  onClick={async () => {
+                    if (!invOrderId) return;
+                    try {
+                      const res = await api.createInvoice({
+                        order_id: invOrderId,
+                        invoice_type: invType,
+                        due_date: invDueDate,
+                      });
+                      notify('ok', `Invoice resmi ${res.invoice_number} berhasil diterbitkan!`);
+                      await refreshAll();
+                    } catch (err) {
+                      notify('err', err instanceof Error ? err.message : 'Gagal menerbitkan invoice.');
+                    }
+                  }}
+                  className="w-full py-3.5 rounded-2xl bg-aura-gradient text-white font-semibold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition"
+                >
+                  <ReceiptText className="w-4 h-4" />
+                  <span>Terbitkan Invoice Resmi</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Invoices & Receipts List */}
+            <div className="lg:col-span-8 bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-display font-bold text-[#0A0A0B]">
+                  Daftar Invoice & Kuitansi ({invoicesData.invoices.length})
+                </h2>
+                <div className="flex items-center gap-1.5">
+                  {(['all', 'unpaid', 'paid'] as const).map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => setInvFilter(f)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+                        invFilter === f ? 'bg-[#0A0A0B] text-white' : 'bg-[#F7F7F5] text-[#737373]'
+                      }`}
+                    >
+                      {f === 'all' ? 'Semua' : f === 'unpaid' ? 'Belum Lunas' : 'Lunas'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {invoicesData.invoices
+                  .filter((inv) =>
+                    invFilter === 'all' ? true : invFilter === 'paid' ? inv.status === 'paid' : inv.status !== 'paid'
+                  )
+                  .map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-xs font-bold text-[#0A0A0B]">{inv.invoice_number}</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-black/10 uppercase">
+                            {inv.invoice_type === 'dp' ? 'DP' : 'Pelunasan'}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              inv.status === 'paid'
+                                ? 'bg-[#0F9D76]/15 text-[#0F9D76]'
+                                : inv.status === 'pending_verification'
+                                ? 'bg-[#1FA2FF]/15 text-[#0077CC]'
+                                : 'bg-[#C6A15B]/15 text-[#9A7836]'
+                            }`}
+                          >
+                            {inv.status === 'paid'
+                              ? 'Lunas ✓'
+                              : inv.status === 'pending_verification'
+                              ? 'Menunggu Verifikasi'
+                              : `Jatuh Tempo ${inv.due_date}`}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-[#0A0A0B]">
+                          {inv.client_name} · <span className="font-normal text-[#737373]">{inv.package_name}</span>
+                        </p>
+                        <p className="text-sm font-display font-bold text-[#7C3AED]">{formatIDR(inv.amount)}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap shrink-0">
+                        <button
+                          onClick={() =>
+                            setPreviewInvoice({
+                              ...inv,
+                              bank_name: invoicesData.bankInfo.bankName,
+                              bank_account_number: invoicesData.bankInfo.bankAccountNumber,
+                              bank_account_holder: invoicesData.bankInfo.bankAccountHolder,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 transition"
+                        >
+                          <ReceiptText className="w-3.5 h-3.5" />
+                          <span>{inv.status === 'paid' ? 'Kuitansi PDF' : 'Invoice PDF'}</span>
+                        </button>
+                        {user.role === 'partner' && inv.status !== 'paid' && (
+                          <button
+                            onClick={async () => {
+                              try {
+                                await api.confirmPayment(inv.order_id, inv.invoice_type);
+                                notify(
+                                  'ok',
+                                  `${inv.invoice_number} dikonfirmasi LUNAS oleh Manager Keuangan!`
+                                );
+                                await refreshAll();
+                              } catch (err) {
+                                notify('err', err instanceof Error ? err.message : 'Gagal konfirmasi.');
+                              }
+                            }}
+                            className="px-3.5 py-2 rounded-full bg-[#0F9D76] text-white text-xs font-semibold hover:opacity-90 transition"
+                          >
+                            Konfirmasi Lunas
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
           </div>
         </motion.div>
       )}
@@ -1400,6 +1753,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
       )}
 
       <ContractDocumentModal contract={previewContract} onClose={() => setPreviewContract(null)} />
+      <InvoiceDocumentModal invoice={previewInvoice} onClose={() => setPreviewInvoice(null)} />
     </div>
   );
 };
