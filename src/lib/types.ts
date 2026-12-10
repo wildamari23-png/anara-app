@@ -31,7 +31,7 @@ export interface PackageItem {
   price_type: 'fixed' | 'range';
   price_min: number;
   price_max: number;
-  dp_scheme: '50/50' | '30/70';
+  dp_scheme: '50/50' | '30/70' | '100/0';
   est_days: number;
   revisions_included: number;
   deliverables: string[];

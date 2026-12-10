@@ -230,6 +230,60 @@ export const api = {
   updatePackage: (id: string, payload: Record<string, unknown>) =>
     apiFetch<{ ok: boolean }>(`/api/packages/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
+  createPackage: (payload: {
+    unit: 'studio' | 'edukasi' | 'tech';
+    name: string;
+    tagline: string;
+    price_type: 'fixed' | 'range';
+    price_min: number;
+    price_max: number;
+    dp_scheme: '50/50' | '30/70' | '100/0';
+    est_days: number;
+    deliverables: string[];
+  }) => apiFetch<{ ok: boolean; id: string }>('/api/packages', { method: 'POST', body: JSON.stringify(payload) }),
+
+  getUsers: () =>
+    apiFetch<{
+      users: Array<{
+        id: string;
+        username: string;
+        name: string;
+        role: string;
+        title: string;
+        unit: string;
+        whatsapp: string | null;
+        email: string | null;
+        is_active: number;
+        failed_attempts: number;
+        locked_until: string | null;
+        created_at: string;
+      }>;
+    }>('/api/users'),
+
+  createUser: (payload: {
+    name: string;
+    username: string;
+    email?: string;
+    password: string;
+    role: 'worker' | 'social_admin' | 'partner';
+    unit: string;
+    title: string;
+    whatsapp: string;
+    honor_rate?: number;
+  }) => apiFetch<{ ok: boolean; id: string }>('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
+
+  resetUserPassword: (userId: string, new_password: string) =>
+    apiFetch<{ ok: boolean }>(`/api/users/${userId}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ new_password }),
+    }),
+
+  toggleUserStatus: (userId: string, is_active: boolean) =>
+    apiFetch<{ ok: boolean }>(`/api/users/${userId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active }),
+    }),
+
   addWorker: (payload: { name: string; role_type: string; specialty_unit: string; whatsapp: string; honor_rate: number; start_date: string }) =>
     apiFetch<{ ok: boolean; id: string }>('/api/workers', { method: 'POST', body: JSON.stringify(payload) }),
 

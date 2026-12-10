@@ -61,6 +61,7 @@ import {
 import { ContractDocumentModal } from '../components/ContractDocumentModal';
 import { InvoiceDocumentData, InvoiceDocumentModal } from '../components/InvoiceDocumentModal';
 import { ManualOrderModal } from '../components/ManualOrderModal';
+import { OwnerControlPanel } from '../components/OwnerControlPanel';
 
 type InternalTab = 'overview' | 'kanban' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
 
@@ -226,7 +227,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
     { id: 'contracts', label: '7 Kontrak', icon: <FileSignature className="w-4 h-4" />, show: isExecutive },
     { id: 'finance', label: 'Keuangan', icon: <Wallet className="w-4 h-4" />, show: isExecutive },
     { id: 'automation', label: 'Automasi & Medsos', icon: <Zap className="w-4 h-4" />, show: isExecutive || user.role === 'social_admin' },
-    { id: 'settings', label: 'Aturan & Audit', icon: <Settings className="w-4 h-4" />, show: isExecutive },
+    { id: 'settings', label: user.role === 'owner' ? 'Setup & User' : 'Akun & Audit', icon: <Settings className="w-4 h-4" />, show: true },
   ];
 
   const handleEnablePush = async () => {
@@ -1701,238 +1702,47 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
       )}
 
       {/* ============================================================
-          TAB 6: PENGATURAN, PEKERJA & JEJAK AUDIT IMMUTABLE
+          TAB 6: SETUP APLIKASI, KELOLA USER, SANDI & JEJAK AUDIT
          ============================================================ */}
-      {tab === 'settings' && settingsData && (
+      {tab === 'settings' && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Business Phase & Bank Account Settings (Owner Only) */}
+          <OwnerControlPanel
+            user={user}
+            settings={settingsData?.settings || {}}
+            packages={settingsData?.packages || []}
+            onNotify={notify}
+            onRefresh={refreshAll}
+          />
+
+          {/* Immutable Audit Log (Owner & Partner) */}
+          {isExecutive && (
             <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-display font-bold text-[#0A0A0B]">Fase Bagi Hasil & Rekening Usaha</h2>
-                {user.role !== 'owner' && (
-                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700">
-                    Khusus Pemilik
-                  </span>
-                )}
+                <h2 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
+                  <History className="w-4 h-4 text-[#7C3AED]" /> Jejak Audit Permanen (Tidak Dapat Dihapus)
+                </h2>
+                <span className="text-[11px] text-[#737373]">{auditLogs.length} catatan terakhir</span>
               </div>
-
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold mb-1">Fase Berjalan (Skema Auto-Split)</label>
-                  <select
-                    disabled={user.role !== 'owner'}
-                    value={activePhaseInput}
-                    onChange={(e) => setActivePhaseInput(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 disabled:opacity-60"
-                  >
-                    <option value="1">Fase 1 (Jan–Apr) · 40/30/15/15 · Honor Mitra Rp300rb</option>
-                    <option value="2">Fase 2 (Mei–Sep) · 45/15/15/25 · Honor Mitra Rp500rb</option>
-                    <option value="3">Fase 3 (Okt–Des dst.) · 50/10/15/25 · Honor Mitra Rp750rb</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Nama Bank Rekening Usaha</label>
-                  <input
-                    type="text"
-                    disabled={user.role !== 'owner'}
-                    value={bankName}
-                    onChange={(e) => setBankName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 disabled:opacity-60"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Nomor Rekening Usaha</label>
-                  <input
-                    type="text"
-                    disabled={user.role !== 'owner'}
-                    value={bankNumber}
-                    onChange={(e) => setBankNumber(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 font-mono disabled:opacity-60"
-                  />
-                </div>
-
-                {user.role === 'owner' && (
-                  <button
-                    onClick={async () => {
-                      try {
-                        await api.updateSettings({
-                          active_phase: activePhaseInput,
-                          bank_name: bankName,
-                          bank_account_number: bankNumber,
-                        });
-                        notify('ok', 'Pengaturan fase & rekening usaha resmi tersimpan di Cloudflare D1.');
-                        await refreshAll();
-                      } catch (err) {
-                        notify('err', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
-                      }
-                    }}
-                    className="w-full py-3 rounded-2xl bg-[#0A0A0B] text-white font-semibold hover:bg-zinc-800 transition"
-                  >
-                    Simpan Pengaturan Resmi
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Workers / Freelancers & Social Media Admin */}
-            <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
-              <h2 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-[#7C3AED]" /> Pekerja Lepas & Admin Medsos
-              </h2>
-              <div className="space-y-2.5">
-                {settingsData.workers.map((w) => (
+              <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                {auditLogs.map((log) => (
                   <div
-                    key={w.id}
-                    className="p-3.5 rounded-2xl bg-[#F7F7F5] border border-black/[0.05] flex items-center justify-between text-xs"
+                    key={log.id}
+                    className="p-3.5 rounded-2xl bg-[#F7F7F5] border border-black/[0.05] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                   >
                     <div>
-                      <p className="font-bold text-[#0A0A0B]">{w.name}</p>
-                      <p className="text-[11px] text-[#737373]">
-                        {w.role_type === 'social_admin' ? 'Admin Medsos' : 'Pekerja Lepas'} · Unit {w.specialty_unit} ·{' '}
-                        {w.whatsapp}
-                      </p>
+                      <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-black/10 mr-2">
+                        {log.action}
+                      </span>
+                      <span className="text-[#0A0A0B]">{log.summary}</span>
                     </div>
-                    <span className="font-mono font-bold text-[#0A0A0B]">{formatIDR(w.honor_rate)}</span>
+                    <div className="text-[11px] text-[#737373] shrink-0">
+                      <strong>{log.actor_name}</strong> · {log.created_at}
+                    </div>
                   </div>
                 ))}
               </div>
-
-              {user.role === 'owner' && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    try {
-                      await api.addWorker({
-                        name: newWorkerName,
-                        whatsapp: newWorkerWa,
-                        role_type: newWorkerRole,
-                        specialty_unit: newWorkerRole === 'social_admin' ? 'brand' : 'studio',
-                        honor_rate: Number(newWorkerHonor || 0),
-                        start_date: new Date().toISOString().slice(0, 10),
-                      });
-                      setNewWorkerName('');
-                      setNewWorkerWa('');
-                      notify('ok', 'Data pekerja ditambahkan! Anda dapat menerbitkan Kontrak 02 di tab 7 Kontrak.');
-                      await refreshAll();
-                    } catch (err) {
-                      notify('err', err instanceof Error ? err.message : 'Gagal menambah pekerja.');
-                    }
-                  }}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-black/[0.06]"
-                >
-                  <input
-                    type="text"
-                    required
-                    value={newWorkerName}
-                    onChange={(e) => setNewWorkerName(e.target.value)}
-                    placeholder="Nama pekerja / admin"
-                    className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={newWorkerWa}
-                    onChange={(e) => setNewWorkerWa(e.target.value)}
-                    placeholder="WhatsApp (08xx...)"
-                    className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
-                  />
-                  <select
-                    value={newWorkerRole}
-                    onChange={(e) => setNewWorkerRole(e.target.value as 'worker' | 'social_admin')}
-                    className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
-                  >
-                    <option value="worker">Pekerja Lepas / Honorer</option>
-                    <option value="social_admin">Admin Media Sosial</option>
-                  </select>
-                  <button type="submit" className="py-2 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold">
-                    + Tambah Personel
-                  </button>
-                </form>
-              )}
             </div>
-          </div>
-
-          {/* Account Password Security Card */}
-          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
-            <div>
-              <span className="text-[10px] font-label text-[#7C3AED] font-bold">KEAMANAN AKUN (PBKDF2-SHA256)</span>
-              <h2 className="text-base font-display font-bold text-[#0A0A0B] mt-0.5">Ganti Kata Sandi Login</h2>
-              <p className="text-xs text-[#737373]">
-                Ganti kata sandi secara berkala untuk menjaga keamanan data keuangan dan naskah klien ANARA.
-              </p>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setChangingPw(true);
-                try {
-                  await api.changePassword(curPassword, newPassword);
-                  setCurPassword('');
-                  setNewPassword('');
-                  notify('ok', 'Kata sandi akun Anda berhasil diperbarui dengan enkripsi PBKDF2-SHA256.');
-                } catch (err) {
-                  notify('err', err instanceof Error ? err.message : 'Gagal memperbarui kata sandi.');
-                } finally {
-                  setChangingPw(false);
-                }
-              }}
-              className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"
-            >
-              <input
-                type="password"
-                required
-                value={curPassword}
-                onChange={(e) => setCurPassword(e.target.value)}
-                placeholder="Kata sandi saat ini"
-                className="px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
-              />
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Kata sandi baru (min. 8 karakter)"
-                className="px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
-              />
-              <button
-                type="submit"
-                disabled={changingPw}
-                className="py-2.5 px-4 rounded-xl bg-[#0A0A0B] text-white font-semibold hover:bg-zinc-800 disabled:opacity-50 transition"
-              >
-                {changingPw ? 'Menyimpan...' : 'Perbarui Kata Sandi'}
-              </button>
-            </form>
-          </div>
-
-          {/* Immutable Audit Log */}
-          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
-                <History className="w-4 h-4 text-[#7C3AED]" /> Jejak Audit Permanen (Tidak Dapat Dihapus)
-              </h2>
-              <span className="text-[11px] text-[#737373]">{auditLogs.length} catatan terakhir</span>
-            </div>
-            <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-              {auditLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="p-3.5 rounded-2xl bg-[#F7F7F5] border border-black/[0.05] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                >
-                  <div>
-                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-black/10 mr-2">
-                      {log.action}
-                    </span>
-                    <span className="text-[#0A0A0B]">{log.summary}</span>
-                  </div>
-                  <div className="text-[11px] text-[#737373] shrink-0">
-                    <strong>{log.actor_name}</strong> · {log.created_at}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </motion.div>
       )}
 
