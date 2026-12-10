@@ -1,0 +1,1405 @@
+import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  LayoutDashboard,
+  Kanban,
+  FileSignature,
+  Wallet,
+  Zap,
+  Settings,
+  ShieldAlert,
+  CheckCircle2,
+  Lock,
+  TrendingUp,
+  Calculator,
+  Calendar,
+  Play,
+  Plus,
+  MessageCircle,
+  History,
+  FileText,
+  Sparkles,
+  UserPlus,
+} from 'lucide-react';
+import { api } from '../lib/api';
+import {
+  AuditLogItem,
+  AuthUser,
+  AutomationRule,
+  ContractItem,
+  FinanceSplit,
+  MediaCalendarItem,
+  NotificationLog,
+  OrderRecord,
+  OrderStatus,
+  PackageItem,
+  SettlementRecord,
+  WorkerItem,
+} from '../lib/types';
+import {
+  KANBAN_STAGES,
+  ORDER_STATUS_META,
+  PHASE_CONFIG,
+  UNIT_META,
+  buildWhatsAppLink,
+  formatIDR,
+} from '../lib/format';
+import { ContractDocumentModal } from '../components/ContractDocumentModal';
+
+type InternalTab = 'overview' | 'kanban' | 'contracts' | 'finance' | 'automation' | 'settings';
+
+interface InternalDashboardPageProps {
+  user: AuthUser | null;
+  onOpenLogin: () => void;
+}
+
+export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ user, onOpenLogin }) => {
+  const [tab, setTab] = useState<InternalTab>('overview');
+  const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Data states
+  const [summary, setSummary] = useState<Awaited<ReturnType<typeof api.getDashboardSummary>> | null>(null);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
+  const [contractsData, setContractsData] = useState<Awaited<ReturnType<typeof api.getContracts>> | null>(null);
+  const [previewContract, setPreviewContract] = useState<ContractItem | null>(null);
+  const [financeData, setFinanceData] = useState<Awaited<ReturnType<typeof api.getFinance>> | null>(null);
+  const [autoData, setAutoData] = useState<{ rules: AutomationRule[]; notifications: NotificationLog[] } | null>(null);
+  const [mediaItems, setMediaItems] = useState<MediaCalendarItem[]>([]);
+  const [settingsData, setSettingsData] = useState<{
+    settings: Record<string, string>;
+    packages: PackageItem[];
+    workers: WorkerItem[];
+  } | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+
+  // Form states
+  const [tplCode, setTplCode] = useState<'01' | '02' | '03' | '04' | '05' | '06' | '07'>('04');
+  const [tplOrderId, setTplOrderId] = useState('');
+  const [tplWorkerId, setTplWorkerId] = useState('');
+
+  // Interactive Finance Calculator state
+  const [simAmount, setSimAmount] = useState(2500000);
+  const [simPhase, setSimPhase] = useState<1 | 2 | 3>(1);
+  const [simReferral, setSimReferral] = useState(false);
+
+  // Media calendar form
+  const [medTitle, setMedTitle] = useState('');
+  const [medCaption, setMedCaption] = useState('');
+  const [medUnit, setMedUnit] = useState<'studio' | 'tech' | 'brand'>('studio');
+  const [medDate, setMedDate] = useState(() => new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+
+  // New file form inside selected order
+  const [newFileName, setNewFileName] = useState('');
+  const [newFileCat, setNewFileCat] = useState<'draf' | 'file_akhir'>('draf');
+
+  // Settings form
+  const [bankName, setBankName] = useState('');
+  const [bankNumber, setBankNumber] = useState('');
+  const [activePhaseInput, setActivePhaseInput] = useState('1');
+  const [newWorkerName, setNewWorkerName] = useState('');
+  const [newWorkerWa, setNewWorkerWa] = useState('');
+  const [newWorkerRole, setNewWorkerRole] = useState<'worker' | 'social_admin'>('worker');
+  const [newWorkerHonor, setNewWorkerHonor] = useState('350000');
+
+  const notify = (type: 'ok' | 'err', text: string) => {
+    setToast({ type, text });
+    setTimeout(() => setToast(null), 4800);
+  };
+
+  const refreshAll = async () => {
+    if (!user) return;
+    try {
+      const [sumRes, ordRes] = await Promise.all([api.getDashboardSummary(), api.getOrders()]);
+      setSummary(sumRes);
+      setOrders(ordRes.orders);
+      if (selectedOrder) {
+        const fresh = ordRes.orders.find((o) => o.id === selectedOrder.id) || null;
+        setSelectedOrder(fresh);
+      }
+
+      if (user.role === 'owner' || user.role === 'partner') {
+        const [ctr, fin, aut, set, aud] = await Promise.all([
+          api.getContracts(),
+          api.getFinance(),
+          api.getAutomation(),
+          api.getSettings(),
+          api.getAuditLogs(),
+        ]);
+        setContractsData(ctr);
+        setFinanceData(fin);
+        setAutoData(aut);
+        setSettingsData(set);
+        setAuditLogs(aud.logs);
+        setBankName(set.settings.bank_name || '');
+        setBankNumber(set.settings.bank_account_number || '');
+        setActivePhaseInput(set.settings.active_phase || '1');
+        setSimPhase((Number(set.settings.active_phase || 1) as 1 | 2 | 3) || 1);
+      }
+
+      if (user.role === 'owner' || user.role === 'partner' || user.role === 'social_admin') {
+        const med = await api.getMediaCalendar();
+        setMediaItems(med.items);
+      }
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Gagal memuat data dasbor.');
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      refreshAll();
+    }
+  }, [user?.id]);
+
+  if (!user) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 pb-nav-safe text-center">
+        <div className="bg-white rounded-3xl p-8 border border-black/[0.06] shadow-xs space-y-5">
+          <img src="./logo/ikon-a-gradien.svg" alt="ANARA" className="w-16 h-16 mx-auto" />
+          <div>
+            <span className="text-[10px] font-label text-[#C6A15B]">AREA INTERNAL ANARA</span>
+            <h1 className="text-2xl font-display font-bold text-[#0A0A0B] mt-1">Masuk Dasbor Pengelola</h1>
+            <p className="text-xs sm:text-sm text-[#737373] mt-2 leading-relaxed">
+              Kelola papan order SOP, generator 7 templat kontrak, keuangan bagi hasil otomatis, settlement tanggal 5,
+              automasi WhatsApp, dan jejak audit sesuai peran Anda.
+            </p>
+          </div>
+          <button
+            onClick={onOpenLogin}
+            className="w-full py-3.5 rounded-2xl bg-aura-gradient text-white font-semibold text-sm shadow-lg shadow-[#7C3AED]/20 active:scale-[0.98] transition"
+          >
+            Masuk dengan Peran Internal
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isExecutive = user.role === 'owner' || user.role === 'partner';
+
+  const tabs: Array<{ id: InternalTab; label: string; icon: React.ReactNode; show: boolean }> = [
+    { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard className="w-4 h-4" />, show: true },
+    { id: 'kanban', label: 'Papan Order', icon: <Kanban className="w-4 h-4" />, show: true },
+    { id: 'contracts', label: '7 Kontrak', icon: <FileSignature className="w-4 h-4" />, show: isExecutive },
+    { id: 'finance', label: 'Keuangan', icon: <Wallet className="w-4 h-4" />, show: isExecutive },
+    { id: 'automation', label: 'Automasi & Medsos', icon: <Zap className="w-4 h-4" />, show: isExecutive || user.role === 'social_admin' },
+    { id: 'settings', label: 'Aturan & Audit', icon: <Settings className="w-4 h-4" />, show: isExecutive },
+  ];
+
+  // Finance Calculator computation
+  const simPhaseCfg = PHASE_CONFIG[simPhase];
+  const simRefAmt = simReferral ? Math.round(simAmount * 0.05) : 0;
+  const simNet = Math.max(0, simAmount - simRefAmt);
+  const simWorker = Math.round((simNet * simPhaseCfg.worker) / 100);
+  const simCash = Math.round((simNet * simPhaseCfg.cash) / 100);
+  const simOps = Math.round((simNet * simPhaseCfg.ops) / 100);
+  const simProfit = simNet - simWorker - simCash - simOps;
+  const simOwner60 = Math.round(simProfit * 0.6);
+  const simPartner40 = simProfit - simOwner60;
+  const simEmergency = Math.round(simCash * 0.2);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-nav-safe md:pb-16 space-y-6">
+      {/* Toast Notification */}
+      {toast && (
+        <motion.div
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`fixed top-20 right-4 left-4 sm:left-auto sm:max-w-md z-50 p-4 rounded-2xl shadow-xl border text-xs sm:text-sm font-medium ${
+            toast.type === 'ok'
+              ? 'bg-[#0A0A0B] text-white border-[#0F9D76]'
+              : 'bg-rose-600 text-white border-rose-400'
+          }`}
+        >
+          {toast.text}
+        </motion.div>
+      )}
+
+      {/* Role Banner & Module Navigation */}
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-black/[0.06] shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-label text-[#C6A15B] font-bold">DASBOR INTERNAL ANARA</span>
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-aura-gradient text-white">
+                {user.role === 'owner'
+                  ? 'PEMILIK'
+                  : user.role === 'partner'
+                  ? 'MANAGER KEUANGAN'
+                  : user.role === 'worker'
+                  ? 'PEKERJA LEPAS'
+                  : 'ADMIN MEDSOS'}
+              </span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-display font-bold text-[#0A0A0B] mt-1">{user.name}</h1>
+            <p className="text-xs text-[#737373]">{user.title}</p>
+          </div>
+
+          <button
+            onClick={onOpenLogin}
+            className="self-start sm:self-center px-4 py-2 rounded-full bg-[#F7F7F5] hover:bg-zinc-200 border border-black/[0.08] text-xs font-semibold text-[#0A0A0B] transition"
+          >
+            Ganti Peran / Akun
+          </button>
+        </div>
+
+        {/* Scrollable Sub-Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+          {tabs
+            .filter((t) => t.show)
+            .map((t) => {
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  className={`relative px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-2 transition ${
+                    active ? 'text-white' : 'text-[#737373] hover:text-[#0A0A0B] bg-[#F7F7F5]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="internal-subtab-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-2xl bg-[#0A0A0B]"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-2">
+                    {t.icon}
+                    {t.label}
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+      </div>
+
+      {/* ============================================================
+          TAB 1: RINGKASAN & TARGET 2027
+         ============================================================ */}
+      {tab === 'overview' && summary && (
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+          {/* KPI Cards */}
+          {summary.finance ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white rounded-3xl p-5 border border-black/[0.06] space-y-1">
+                <span className="text-[10px] font-label text-[#737373]">PENDAPATAN TERCATAT</span>
+                <div className="text-2xl font-display font-bold text-[#0A0A0B]">
+                  {formatIDR(summary.finance.monthlyRevenue)}
+                </div>
+                <div className="text-[11px] text-[#0F9D76] font-medium">
+                  Fase {summary.finance.activePhase} · {PHASE_CONFIG[summary.finance.activePhase].ratios}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-3xl p-5 border border-black/[0.06] space-y-1">
+                <span className="text-[10px] font-label text-[#737373]">SALDO KAS USAHA</span>
+                <div className="text-2xl font-display font-bold text-[#0A0A0B]">
+                  {formatIDR(summary.finance.cashBalance)}
+                </div>
+                <div className="text-[11px] text-[#737373]">
+                  Ambang Tools Rp2jt:{' '}
+                  <strong className={summary.finance.toolsThresholdMet ? 'text-[#0F9D76]' : 'text-[#C6A15B]'}>
+                    {summary.finance.toolsThresholdMet ? 'Terpenuhi ✓' : 'Belum'}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-3xl p-5 border border-black/[0.06] space-y-2">
+                <span className="text-[10px] font-label text-[#737373]">DANA DARURAT TERKUNCI (20%)</span>
+                <div className="text-2xl font-display font-bold text-[#7C3AED]">
+                  {formatIDR(summary.finance.emergencyFund)}
+                </div>
+                <div className="w-full h-1.5 bg-[#F7F7F5] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-aura-gradient rounded-full"
+                    style={{ width: `${Math.min(100, (summary.finance.emergencyFund / 5000000) * 100)}%` }}
+                  />
+                </div>
+                <div className="text-[10px] text-[#737373]">Target kunci maks. Rp5.000.000</div>
+              </div>
+
+              <div className="bg-[#0A0A0B] text-white rounded-3xl p-5 space-y-1">
+                <span className="text-[10px] font-label text-[#C6A15B]">SETTLEMENT BERIKUTNYA</span>
+                <div className="text-2xl font-display font-bold">{summary.finance.nextSettlementDate}</div>
+                <div className="text-[11px] text-zinc-400">
+                  Honor Peran Mitra: <strong className="text-white">{formatIDR(summary.finance.partnerHonorRole)}</strong>/bln
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="p-5 rounded-3xl bg-white border border-black/[0.06] flex items-center gap-3 text-xs text-[#737373]">
+              <Lock className="w-5 h-5 text-[#7C3AED] shrink-0" />
+              <span>
+                Data keuangan, saldo kas, dan bagi hasil disembunyikan otomatis sesuai hak akses peran{' '}
+                <strong className="text-[#0A0A0B]">{user.role}</strong> (Konsep Web App ANARA Bagian 2).
+              </span>
+            </div>
+          )}
+
+          {/* Active Orders per Unit + 2027 Realization Chart */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-5 bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
+              <h2 className="text-base font-display font-bold text-[#0A0A0B]">Order Aktif per Sub-Merek</h2>
+              <div className="space-y-3">
+                {(['studio', 'edukasi', 'tech'] as const).map((u) => {
+                  const m = UNIT_META[u];
+                  const val = summary.activeByUnit[u];
+                  const hidden = user.role === 'social_admin' && u === 'edukasi';
+                  return (
+                    <div
+                      key={u}
+                      className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.05] flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: m.color }} />
+                        <div>
+                          <div className="text-sm font-bold text-[#0A0A0B]">{m.name}</div>
+                          <div className="text-[11px] text-[#737373]">PJ Baku: {m.defaultOwner}</div>
+                        </div>
+                      </div>
+                      <span className="text-xl font-display font-bold text-[#0A0A0B]">
+                        {hidden ? <Lock className="w-4 h-4 text-[#737373]" /> : val}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {summary.finance && (
+                <div className="p-4 rounded-2xl border border-black/[0.06] bg-[#F7F7F5] space-y-1.5 text-xs">
+                  <div className="font-bold text-[#0A0A0B] flex items-center gap-1.5">
+                    <ShieldAlert className="w-4 h-4 text-[#C6A15B]" /> Ambang Rekrutmen SOP-011
+                  </div>
+                  <p className="text-[#737373] leading-relaxed">
+                    Syarat buka lowongan: omzet minimal <strong>Rp12.000.000</strong> selama 3 bulan beruntun & kas
+                    minimal <strong>Rp15.000.000</strong>.
+                  </p>
+                  <span
+                    className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      summary.finance.recruitmentThresholdMet
+                        ? 'bg-[#0F9D76]/15 text-[#0F9D76]'
+                        : 'bg-zinc-200 text-zinc-700'
+                    }`}
+                  >
+                    {summary.finance.recruitmentThresholdMet
+                      ? 'Ambang Terpenuhi — Pemilik Dapat Membuka Lowongan'
+                      : 'Belum Memenuhi Ambang — Rekrutmen Terkunci'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {summary.finance && (
+              <div className="lg:col-span-7 bg-white rounded-3xl p-6 border border-black/[0.06] flex flex-col justify-between space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
+                      <TrendingUp className="w-4 h-4 text-[#7C3AED]" /> Realisasi vs Target Minimal & Optimal 2027
+                    </h2>
+                    <p className="text-xs text-[#737373] mt-0.5">
+                      Target Minimal {formatIDR(summary.finance.targetMinimalMonthly)}/bln · Optimal{' '}
+                      {formatIDR(summary.finance.targetOptimalMonthly)}/bln
+                    </p>
+                  </div>
+                </div>
+
+                {/* Animated Bar Chart */}
+                <div className="grid grid-cols-4 gap-4 items-end h-52 pt-6 px-2">
+                  {summary.finance.monthlySeries.map((pt) => {
+                    const maxScale = summary.finance!.targetOptimalMonthly;
+                    const realPct = Math.min(100, Math.round((pt.realisasi / maxScale) * 100));
+                    const minPct = Math.min(100, Math.round((pt.minimal / maxScale) * 100));
+                    return (
+                      <div key={pt.month} className="flex flex-col items-center h-full justify-end gap-2">
+                        <div className="text-[10px] font-mono font-bold text-[#0A0A0B]">
+                          {pt.realisasi > 0 ? `${(pt.realisasi / 1000000).toFixed(1)}jt` : '—'}
+                        </div>
+                        <div className="relative w-full max-w-[64px] h-36 bg-[#F7F7F5] rounded-2xl overflow-hidden border border-black/[0.05] flex items-end">
+                          {/* Minimal Target Line */}
+                          <div
+                            className="absolute inset-x-0 border-t-2 border-dashed border-[#C6A15B]/70 z-10"
+                            style={{ bottom: `${minPct}%` }}
+                            title="Target Minimal"
+                          />
+                          <motion.div
+                            initial={{ height: 0 }}
+                            animate={{ height: `${Math.max(realPct, pt.realisasi > 0 ? 8 : 0)}%` }}
+                            transition={{ duration: 0.8, ease: 'easeOut' }}
+                            className="w-full bg-aura-gradient rounded-t-xl"
+                          />
+                        </div>
+                        <span className="text-xs font-semibold text-[#737373]">{pt.month}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-4 text-[11px] text-[#737373] pt-2 border-t border-black/[0.06]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded bg-aura-gradient" /> Realisasi
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-4 border-t-2 border-dashed border-[#C6A15B]" /> Garis Target Minimal
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded bg-[#F7F7F5] border border-black/10" /> Plafon Target Optimal
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </motion.div>
+      )}
+
+      {/* ============================================================
+          TAB 2: PAPAN KERJA (KANBAN SOP)
+         ============================================================ */}
+      {tab === 'kanban' && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Kanban Columns / List */}
+            <div className={`${selectedOrder ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-4`}>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {orders.map((ord) => {
+                  const uMeta = UNIT_META[ord.unit];
+                  const stMeta = ORDER_STATUS_META[ord.status];
+                  const doneChecks = (ord.sop_checks || []).filter((c) => c.is_done).length;
+                  const totalChecks = (ord.sop_checks || []).length;
+                  const active = selectedOrder?.id === ord.id;
+
+                  return (
+                    <motion.button
+                      key={ord.id}
+                      whileHover={{ y: -2 }}
+                      onClick={() => setSelectedOrder(ord)}
+                      className={`text-left p-5 rounded-3xl bg-white border transition-all space-y-3 ${
+                        active
+                          ? 'border-[#7C3AED] ring-2 ring-[#7C3AED]/15 shadow-md'
+                          : 'border-black/[0.07] hover:border-black/20 shadow-xs'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold text-[#0A0A0B]">{ord.order_number}</span>
+                        <span
+                          className="text-[10px] font-bold px-2.5 py-0.5 rounded-full"
+                          style={{ backgroundColor: `${uMeta.color}16`, color: uMeta.color }}
+                        >
+                          {uMeta.short}
+                        </span>
+                      </div>
+
+                      <div>
+                        <h3 className="text-sm font-bold text-[#0A0A0B] line-clamp-1">{ord.package_name}</h3>
+                        <p className="text-xs text-[#737373] mt-0.5">{ord.client_name}</p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border ${stMeta?.badgeClass}`}>
+                          {stMeta?.label}
+                        </span>
+                        {ord.is_sample === 1 && (
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-500">
+                            Contoh
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-black/[0.05] flex items-center justify-between text-[11px] text-[#737373]">
+                        <span>PJ: {ord.assignee_name.split(' ')[0]} {ord.assignee_name.split(' ')[1] || ''}</span>
+                        {isExecutive ? (
+                          <span className="font-bold text-[#0A0A0B]">{formatIDR(ord.final_amount)}</span>
+                        ) : (
+                          <span>
+                            SOP {doneChecks}/{totalChecks}
+                          </span>
+                        )}
+                      </div>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Selected Order Inspector */}
+            {selectedOrder && (
+              <motion.div
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                className="lg:col-span-5 bg-white rounded-3xl p-6 border border-black/[0.08] shadow-lg space-y-5 h-fit sticky top-24"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-xs font-bold text-[#7C3AED]">{selectedOrder.order_number}</span>
+                    <h3 className="text-lg font-display font-bold text-[#0A0A0B]">{selectedOrder.package_name}</h3>
+                    <p className="text-xs text-[#737373]">
+                      {selectedOrder.client_name} · Tenggat {selectedOrder.deadline}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setSelectedOrder(null)}
+                    className="text-xs font-semibold text-[#737373] hover:text-[#0A0A0B] px-2.5 py-1 rounded-full bg-[#F7F7F5]"
+                  >
+                    Tutup
+                  </button>
+                </div>
+
+                <p className="text-xs text-[#0A0A0B]/80 bg-[#F7F7F5] p-3.5 rounded-2xl leading-relaxed">
+                  {selectedOrder.brief}
+                </p>
+
+                {/* Status Mover */}
+                {user.role !== 'social_admin' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#0A0A0B] mb-1.5">Tahap SOP Kanban</label>
+                    <select
+                      value={selectedOrder.status}
+                      onChange={async (e) => {
+                        try {
+                          await api.updateOrder(selectedOrder.id, { status: e.target.value as OrderStatus });
+                          notify('ok', `Status ${selectedOrder.order_number} diperbarui.`);
+                          await refreshAll();
+                        } catch (err) {
+                          notify('err', err instanceof Error ? err.message : 'Gagal memperbarui status.');
+                        }
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs font-semibold focus:outline-none"
+                    >
+                      {KANBAN_STAGES.map((st) => (
+                        <option key={st} value={st}>
+                          {ORDER_STATUS_META[st].label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Payment Confirmation Controls (Strictly Manager Keuangan / partner!) */}
+                {isExecutive && (
+                  <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#0A0A0B]">Konfirmasi Kas & Auto-Split</span>
+                      <span className="font-display font-bold">{formatIDR(selectedOrder.final_amount)}</span>
+                    </div>
+
+                    {user.role === 'owner' ? (
+                      <p className="text-[11px] text-[#9A7836] bg-[#C6A15B]/15 p-2.5 rounded-xl leading-relaxed">
+                        <strong>Pemisahan Kas Aktif:</strong> Pemilik tidak memegang kas harian. Konfirmasi DP &
+                        Pelunasan dilakukan melalui akun Manager Keuangan (M. Fadilah Alkadri).
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          disabled={selectedOrder.is_dp_paid === 1}
+                          onClick={async () => {
+                            try {
+                              await api.confirmPayment(selectedOrder.id, 'dp');
+                              notify('ok', `DP ${selectedOrder.order_number} dikonfirmasi! Status menjadi Pengerjaan.`);
+                              await refreshAll();
+                            } catch (err) {
+                              notify('err', err instanceof Error ? err.message : 'Gagal konfirmasi DP.');
+                            }
+                          }}
+                          className="py-2.5 px-3 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold disabled:opacity-40 transition"
+                        >
+                          {selectedOrder.is_dp_paid ? 'DP Lunas ✓' : `Konfirmasi DP`}
+                        </button>
+                        <button
+                          disabled={selectedOrder.is_fully_paid === 1}
+                          onClick={async () => {
+                            try {
+                              await api.confirmPayment(selectedOrder.id, 'pelunasan');
+                              notify(
+                                'ok',
+                                `Pelunasan ${selectedOrder.order_number} dikonfirmasi! Bagi hasil Auto-Split tercatat & file akhir terbuka.`
+                              );
+                              await refreshAll();
+                            } catch (err) {
+                              notify('err', err instanceof Error ? err.message : 'Gagal konfirmasi pelunasan.');
+                            }
+                          }}
+                          className="py-2.5 px-3 rounded-xl bg-[#0F9D76] text-white text-xs font-semibold disabled:opacity-40 transition"
+                        >
+                          {selectedOrder.is_fully_paid ? 'Lunas + Split ✓' : 'Lunas & Auto-Split'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Interactive SOP Checklist */}
+                <div className="space-y-2">
+                  <div className="text-[11px] font-bold text-[#0A0A0B]">Checklist SOP Order</div>
+                  {(selectedOrder.sop_checks || []).map((chk) => (
+                    <button
+                      key={chk.id}
+                      onClick={async () => {
+                        try {
+                          await api.toggleSopCheck(selectedOrder.id, chk.id);
+                          await refreshAll();
+                        } catch (err) {
+                          notify('err', err instanceof Error ? err.message : 'Gagal ubah checklist.');
+                        }
+                      }}
+                      className="w-full text-left flex items-start gap-2.5 p-2.5 rounded-xl bg-[#F7F7F5] hover:bg-zinc-100 transition text-xs"
+                    >
+                      <CheckCircle2
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${chk.is_done ? 'text-[#0F9D76]' : 'text-zinc-300'}`}
+                      />
+                      <div>
+                        <span className="font-mono font-bold text-[10px] text-[#7C3AED] mr-1.5">{chk.sop_code}</span>
+                        <span className={chk.is_done ? 'line-through text-[#737373]' : 'text-[#0A0A0B]'}>
+                          {chk.label}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Add Deliverable File */}
+                {user.role !== 'social_admin' && (
+                  <div className="pt-3 border-t border-black/[0.06] space-y-2">
+                    <div className="text-[11px] font-bold text-[#0A0A0B]">Unggah Catatan Draf / File Akhir</div>
+                    <div className="flex gap-2">
+                      <select
+                        value={newFileCat}
+                        onChange={(e) => setNewFileCat(e.target.value as 'draf' | 'file_akhir')}
+                        className="px-2.5 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+                      >
+                        <option value="draf">Draf</option>
+                        <option value="file_akhir">File Akhir</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={newFileName}
+                        onChange={(e) => setNewFileName(e.target.value)}
+                        placeholder="Nama berkas (mis. Final_v2.zip)"
+                        className="flex-1 px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+                      />
+                      <button
+                        onClick={async () => {
+                          if (!newFileName.trim()) return;
+                          try {
+                            await api.addOrderFile(selectedOrder.id, {
+                              file_category: newFileCat,
+                              file_name: newFileName.trim(),
+                            });
+                            setNewFileName('');
+                            notify('ok', 'Berkas ditambahkan ke folder order.');
+                            await refreshAll();
+                          } catch (err) {
+                            notify('err', err instanceof Error ? err.message : 'Gagal unggah berkas.');
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {isExecutive && (
+                  <a
+                    href={buildWhatsAppLink(
+                      `Halo ${selectedOrder.client_name}, pembaruan untuk pesanan ${selectedOrder.order_number} (${selectedOrder.package_name}): status saat ini ${ORDER_STATUS_META[selectedOrder.status]?.label}. — Tim ANARA (0581-1699-699)`
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full py-2.5 rounded-xl bg-[#0F9D76]/12 text-[#0F9D76] text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-[#0F9D76]/20 transition"
+                  >
+                    <MessageCircle className="w-4 h-4" /> Kirim Pembaruan WA Resmi
+                  </a>
+                )}
+              </motion.div>
+            )}
+          </div>
+        </motion.div>
+      )}
+
+      {/* ============================================================
+          TAB 3: GENERATOR 7 TEMPLAT KONTRAK RESMI
+         ============================================================ */}
+      {tab === 'contracts' && contractsData && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Generator Form */}
+          <div className="lg:col-span-5 bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4 h-fit">
+            <div>
+              <span className="text-[10px] font-label text-[#7C3AED] font-bold">7 TEMPLAT RESMI ANARA</span>
+              <h2 className="text-lg font-display font-bold text-[#0A0A0B] mt-0.5">Terbitkan Kontrak Otomatis</h2>
+              <p className="text-xs text-[#737373] mt-1">
+                Isian yang diketahui terisi otomatis; kolom kosong ditandai <code>[BELUM DIISI]</code> dan tidak
+                ditebak. Ketentuan baku terkunci oleh sistem.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              {contractsData.templates.map((t) => (
+                <button
+                  key={t.code}
+                  type="button"
+                  onClick={() => setTplCode(t.code)}
+                  className={`w-full text-left p-3 rounded-2xl border transition flex items-center justify-between gap-2 ${
+                    tplCode === t.code
+                      ? 'bg-[#0A0A0B] text-white border-[#0A0A0B]'
+                      : 'bg-[#F7F7F5] text-[#0A0A0B] border-black/[0.05] hover:bg-zinc-100'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-bold">
+                      {t.code} · {t.name}
+                    </div>
+                    <div className={`text-[10px] ${tplCode === t.code ? 'text-zinc-300' : 'text-[#737373]'}`}>
+                      {t.sourceLabel}
+                    </div>
+                  </div>
+                  <span className="font-mono text-[10px] shrink-0 opacity-80">{t.prefix || '1 Hal'}</span>
+                </button>
+              ))}
+            </div>
+
+            {['03', '04', '05', '06'].includes(tplCode) && (
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Tautkan Data Order (Opsional)</label>
+                <select
+                  value={tplOrderId}
+                  onChange={(e) => setTplOrderId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+                >
+                  <option value="">— Tanpa order (isian ditandai [BELUM DIISI]) —</option>
+                  {orders.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.order_number} · {o.client_name} ({o.unit.toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {tplCode === '02' && settingsData && (
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Pilih Pekerja / Admin Medsos</label>
+                <select
+                  value={tplWorkerId}
+                  onChange={(e) => setTplWorkerId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+                >
+                  <option value="">— Pilih pekerja —</option>
+                  {settingsData.workers.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} ({w.role_type})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <button
+              onClick={async () => {
+                try {
+                  const res = await api.generateContract({
+                    template_code: tplCode,
+                    order_id: tplOrderId || undefined,
+                    worker_id: tplWorkerId || undefined,
+                  });
+                  notify('ok', `Kontrak ${res.contract_number} berhasil diterbitkan! (Kode WA: ${res.verify_code})`);
+                  await refreshAll();
+                } catch (err) {
+                  notify('err', err instanceof Error ? err.message : 'Gagal menerbitkan kontrak.');
+                }
+              }}
+              className="w-full py-3.5 rounded-2xl bg-aura-gradient text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-[#7C3AED]/20 active:scale-[0.98] transition"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Generate PDF Berkop Aura</span>
+            </button>
+          </div>
+
+          {/* Generated Contracts List */}
+          <div className="lg:col-span-7 bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
+            <h2 className="text-base font-display font-bold text-[#0A0A0B]">Arsip Kontrak Terbit ({contractsData.contracts.length})</h2>
+            <div className="space-y-3">
+              {contractsData.contracts.map((ct) => (
+                <div
+                  key={ct.id}
+                  className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs font-bold text-[#0A0A0B]">{ct.contract_number}</span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white border border-black/10">
+                        Templat {ct.template_code}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          ct.status === 'signed'
+                            ? 'bg-[#0F9D76]/15 text-[#0F9D76]'
+                            : 'bg-[#C6A15B]/15 text-[#9A7836]'
+                        }`}
+                      >
+                        {ct.status === 'signed' ? 'Disetujui Digital' : `Kode WA: ${ct.verify_code}`}
+                      </span>
+                    </div>
+                    <p className="text-xs font-semibold text-[#0A0A0B] mt-1">{ct.title}</p>
+                    <p className="text-[11px] text-[#737373]">Dibuat oleh {ct.created_by}</p>
+                  </div>
+
+                  <button
+                    onClick={() => setPreviewContract(ct)}
+                    className="self-start sm:self-center inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 transition shrink-0"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Buka / Cetak PDF</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* ============================================================
+          TAB 4: KEUANGAN, KALKULATOR BAGI HASIL & SETTLEMENT TGL 5
+         ============================================================ */}
+      {tab === 'finance' && financeData && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+          {/* Interactive Official ANARA Split Calculator */}
+          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span className="text-[10px] font-label text-[#7C3AED] font-bold">KALKULATOR BAGI HASIL ANARA</span>
+                <h2 className="text-lg font-display font-bold text-[#0A0A0B] flex items-center gap-2 mt-0.5">
+                  <Calculator className="w-5 h-5 text-[#7C3AED]" /> Simulasi Pembagian Otomatis per Order
+                </h2>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {([1, 2, 3] as const).map((ph) => (
+                  <button
+                    key={ph}
+                    onClick={() => setSimPhase(ph)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                      simPhase === ph ? 'bg-[#0A0A0B] text-white' : 'bg-[#F7F7F5] text-[#737373]'
+                    }`}
+                  >
+                    Fase {ph}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold mb-1.5">
+                  Nilai Order Lunas: <span className="font-display font-bold text-[#7C3AED]">{formatIDR(simAmount)}</span>
+                </label>
+                <input
+                  type="range"
+                  min={250000}
+                  max={10000000}
+                  step={50000}
+                  value={simAmount}
+                  onChange={(e) => setSimAmount(Number(e.target.value))}
+                  className="w-full accent-[#7C3AED]"
+                />
+              </div>
+              <label className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={simReferral}
+                  onChange={(e) => setSimReferral(e.target.checked)}
+                  className="accent-[#7C3AED] w-4 h-4"
+                />
+                <span>Ada Perujuk / Referral 5% (dipotong sebelum 4 pos)</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.05]">
+                <div className="text-[10px] font-label text-[#737373]">JASA PENGERJA ({simPhaseCfg.worker}%)</div>
+                <div className="text-base font-display font-bold text-[#0A0A0B] mt-1">{formatIDR(simWorker)}</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.05]">
+                <div className="text-[10px] font-label text-[#737373]">KAS USAHA ({simPhaseCfg.cash}%)</div>
+                <div className="text-base font-display font-bold text-[#0A0A0B] mt-1">{formatIDR(simCash)}</div>
+                <div className="text-[10px] text-[#7C3AED]">Darurat 20%: {formatIDR(simEmergency)}</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.05]">
+                <div className="text-[10px] font-label text-[#737373]">OPERASIONAL ({simPhaseCfg.ops}%)</div>
+                <div className="text-base font-display font-bold text-[#0A0A0B] mt-1">{formatIDR(simOps)}</div>
+                <div className="text-[10px] text-[#737373]">Honor Mitra: {formatIDR(simPhaseCfg.honor)}/bln</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#7C3AED]/[0.08] border border-[#7C3AED]/25">
+                <div className="text-[10px] font-label text-[#7C3AED]">LABA PEMILIK (60%)</div>
+                <div className="text-base font-display font-bold text-[#0A0A0B] mt-1">{formatIDR(simOwner60)}</div>
+                <div className="text-[10px] text-[#737373]">Dari total laba {formatIDR(simProfit)}</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#0F9D76]/[0.08] border border-[#0F9D76]/25">
+                <div className="text-[10px] font-label text-[#0F9D76]">LABA MITRA (40%)</div>
+                <div className="text-base font-display font-bold text-[#0A0A0B] mt-1">{formatIDR(simPartner40)}</div>
+                {simReferral && <div className="text-[10px] text-[#C6A15B]">Referral 5%: {formatIDR(simRefAmt)}</div>}
+              </div>
+            </div>
+          </div>
+
+          {/* Settlement Tanggal 5 */}
+          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-display font-bold text-[#0A0A0B]">
+                  Settlement Bulanan Tanggal 5 (SOP-008 & SOP-009)
+                </h2>
+                <p className="text-xs text-[#737373]">
+                  Manager Keuangan menyusun laporan; pencairan laba (60/40) & honor peran berjalan setelah disetujui Pemilik.
+                </p>
+              </div>
+              {user.role === 'partner' && (
+                <button
+                  onClick={async () => {
+                    try {
+                      await api.createSettlement();
+                      notify('ok', 'Laporan Settlement tanggal 5 bulan berjalan disusun & dikirim ke Pemilik!');
+                      await refreshAll();
+                    } catch (err) {
+                      notify('err', err instanceof Error ? err.message : 'Gagal menyusun settlement.');
+                    }
+                  }}
+                  className="px-4 py-2.5 rounded-2xl bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 transition"
+                >
+                  Susun Laporan Bulan Ini
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              {financeData.settlements.map((s: SettlementRecord) => (
+                <div
+                  key={s.id}
+                  className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-sm text-[#0A0A0B]">Periode {s.month_key}</span>
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white border">
+                        Fase {s.phase}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                          s.status === 'approved'
+                            ? 'bg-[#0F9D76]/15 text-[#0F9D76]'
+                            : 'bg-[#C6A15B]/15 text-[#9A7836]'
+                        }`}
+                      >
+                        {s.status === 'approved' ? 'Disetujui Pemilik ✓' : 'Menunggu Persetujuan Pemilik'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#737373]">
+                      Omzet: <strong className="text-[#0A0A0B]">{formatIDR(s.total_revenue)}</strong> · Laba Pemilik (60%):{' '}
+                      <strong className="text-[#0A0A0B]">{formatIDR(s.owner_profit_total)}</strong> · Laba Mitra (40%):{' '}
+                      <strong className="text-[#0A0A0B]">{formatIDR(s.partner_profit_total)}</strong> · Honor Peran Mitra:{' '}
+                      <strong className="text-[#7C3AED]">{formatIDR(s.partner_honor_role)}</strong>
+                    </p>
+                  </div>
+
+                  {user.role === 'owner' && s.status !== 'approved' && (
+                    <button
+                      onClick={async () => {
+                        try {
+                          await api.approveSettlement(s.id);
+                          notify('ok', `Settlement ${s.month_key} disetujui Pemilik! Siap dibayarkan.`);
+                          await refreshAll();
+                        } catch (err) {
+                          notify('err', err instanceof Error ? err.message : 'Gagal menyetujui settlement.');
+                        }
+                      }}
+                      className="px-4 py-2.5 rounded-2xl bg-aura-gradient text-white text-xs font-semibold shrink-0"
+                    >
+                      Setujui Settlement
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Recorded Auto-Split Table */}
+          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4 overflow-x-auto">
+            <h2 className="text-base font-display font-bold text-[#0A0A0B]">
+              Riwayat Bagi Hasil Otomatis (Cloudflare D1)
+            </h2>
+            <table className="w-full text-left text-xs min-w-[680px]">
+              <thead>
+                <tr className="border-b border-black/[0.08] text-[#737373]">
+                  <th className="pb-2.5 font-semibold">Order</th>
+                  <th className="pb-2.5 font-semibold">Nilai Bruto</th>
+                  <th className="pb-2.5 font-semibold">Ref 5%</th>
+                  <th className="pb-2.5 font-semibold">Pengerja</th>
+                  <th className="pb-2.5 font-semibold">Kas (Darurat 20%)</th>
+                  <th className="pb-2.5 font-semibold">Ops</th>
+                  <th className="pb-2.5 font-semibold">Laba 60 / 40</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-black/[0.05]">
+                {financeData.splits.map((sp: FinanceSplit) => (
+                  <tr key={sp.id}>
+                    <td className="py-3 font-mono font-bold">
+                      {sp.order_number}
+                      <span className="block font-sans font-normal text-[10px] text-[#737373]">
+                        Fase {sp.phase} · {sp.unit.toUpperCase()}
+                      </span>
+                    </td>
+                    <td className="py-3 font-semibold">{formatIDR(sp.gross_amount)}</td>
+                    <td className="py-3 text-[#C6A15B]">{sp.referral_amount ? formatIDR(sp.referral_amount) : '—'}</td>
+                    <td className="py-3">{formatIDR(sp.worker_amount)}</td>
+                    <td className="py-3">
+                      {formatIDR(sp.cash_amount)}
+                      <span className="block text-[10px] text-[#7C3AED]">
+                        Darurat: {formatIDR(sp.emergency_locked_20)}
+                      </span>
+                    </td>
+                    <td className="py-3">{formatIDR(sp.ops_amount)}</td>
+                    <td className="py-3">
+                      <span className="font-semibold text-[#7C3AED]">{formatIDR(sp.owner_profit_60)}</span> /{' '}
+                      <span className="font-semibold text-[#0F9D76]">{formatIDR(sp.partner_profit_40)}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </motion.div>
+      )}
+
+      {/* ============================================================
+          TAB 5: AUTOMASI WHATSAPP & KALENDER MEDIA SOSIAL
+         ============================================================ */}
+      {tab === 'automation' && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+          {isExecutive && autoData && (
+            <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-label text-[#7C3AED] font-bold">CLOUDFLARE CRON & TEMPLAT WA RESMI</span>
+                  <h2 className="text-lg font-display font-bold text-[#0A0A0B] mt-0.5">
+                    10 Aturan Automasi ANARA
+                  </h2>
+                </div>
+                <button
+                  onClick={async () => {
+                    try {
+                      const res = await api.runAutomationCheck();
+                      notify('ok', res.summary);
+                      await refreshAll();
+                    } catch (err) {
+                      notify('err', err instanceof Error ? err.message : 'Gagal menjalankan automasi.');
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 transition"
+                >
+                  <Play className="w-3.5 h-3.5 text-[#1FA2FF]" /> Jalankan Cek Cron Sekarang
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {autoData.rules.map((r) => (
+                  <div
+                    key={r.id}
+                    className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-xs font-bold text-[#0A0A0B]">{r.title}</h3>
+                        <p className="text-[11px] text-[#737373] mt-0.5">{r.action_desc}</p>
+                      </div>
+                      <button
+                        onClick={async () => {
+                          await api.updateAutomation(r.id, { is_enabled: r.is_enabled !== 1 });
+                          notify('ok', `Aturan "${r.title}" ${r.is_enabled ? 'dinonaktifkan' : 'diaktifkan'}.`);
+                          await refreshAll();
+                        }}
+                        className={`shrink-0 px-3 py-1 rounded-full text-[10px] font-bold transition ${
+                          r.is_enabled ? 'bg-[#0F9D76] text-white' : 'bg-zinc-300 text-zinc-700'
+                        }`}
+                      >
+                        {r.is_enabled ? 'AKTIF' : 'NONAKTIF'}
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-[#737373] bg-white p-2.5 rounded-xl border border-black/[0.05] line-clamp-2">
+                      Templat: “{r.wa_template}”
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Media Social Calendar (Explicitly excludes Edukasi!) */}
+          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h2 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-[#7C3AED]" /> Kalender Unggahan Media Sosial
+                </h2>
+                <p className="text-xs text-[#737373]">
+                  Hanya menampilkan bahan Studio, Tech, & Brand yang sudah diizinkan klien. Naskah ANARA Edukasi terblokir otomatis.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {mediaItems.map((m) => (
+                <div key={m.id} className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] space-y-2">
+                  <div className="flex items-center justify-between text-[10px] font-bold">
+                    <span className="uppercase text-[#7C3AED]">{m.unit} · {m.platform}</span>
+                    <span className="text-[#737373]">{m.scheduled_date}</span>
+                  </div>
+                  <h3 className="text-xs font-bold text-[#0A0A0B]">{m.title}</h3>
+                  <p className="text-[11px] text-[#737373] leading-relaxed">{m.caption}</p>
+                </div>
+              ))}
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await api.createMediaItem({
+                    unit: medUnit,
+                    title: medTitle,
+                    caption: medCaption,
+                    scheduled_date: medDate,
+                    platform: 'Instagram',
+                  });
+                  setMedTitle('');
+                  setMedCaption('');
+                  notify('ok', 'Jadwal konten media sosial ditambahkan!');
+                  await refreshAll();
+                } catch (err) {
+                  notify('err', err instanceof Error ? err.message : 'Gagal menambah konten.');
+                }
+              }}
+              className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-3 border-t border-black/[0.06]"
+            >
+              <select
+                value={medUnit}
+                onChange={(e) => setMedUnit(e.target.value as 'studio' | 'tech' | 'brand')}
+                className="px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+              >
+                <option value="studio">ANARA Studio</option>
+                <option value="tech">ANARA Tech</option>
+                <option value="brand">Brand ANARA</option>
+              </select>
+              <input
+                type="text"
+                required
+                value={medTitle}
+                onChange={(e) => setMedTitle(e.target.value)}
+                placeholder="Judul konten berizin klien..."
+                className="px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+              />
+              <input
+                type="text"
+                required
+                value={medCaption}
+                onChange={(e) => setMedCaption(e.target.value)}
+                placeholder="Ringkasan takarir..."
+                className="px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+              />
+              <button
+                type="submit"
+                className="py-2.5 px-4 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" /> Jadwalkan ({medDate})
+              </button>
+            </form>
+          </div>
+        </motion.div>
+      )}
+
+      {/* ============================================================
+          TAB 6: PENGATURAN, PEKERJA & JEJAK AUDIT IMMUTABLE
+         ============================================================ */}
+      {tab === 'settings' && settingsData && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Business Phase & Bank Account Settings (Owner Only) */}
+            <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-display font-bold text-[#0A0A0B]">Fase Bagi Hasil & Rekening Usaha</h2>
+                {user.role !== 'owner' && (
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700">
+                    Khusus Pemilik
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold mb-1">Fase Berjalan (Skema Auto-Split)</label>
+                  <select
+                    disabled={user.role !== 'owner'}
+                    value={activePhaseInput}
+                    onChange={(e) => setActivePhaseInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 disabled:opacity-60"
+                  >
+                    <option value="1">Fase 1 (Jan–Apr) · 40/30/15/15 · Honor Mitra Rp300rb</option>
+                    <option value="2">Fase 2 (Mei–Sep) · 45/15/15/25 · Honor Mitra Rp500rb</option>
+                    <option value="3">Fase 3 (Okt–Des dst.) · 50/10/15/25 · Honor Mitra Rp750rb</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Nama Bank Rekening Usaha</label>
+                  <input
+                    type="text"
+                    disabled={user.role !== 'owner'}
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Nomor Rekening Usaha</label>
+                  <input
+                    type="text"
+                    disabled={user.role !== 'owner'}
+                    value={bankNumber}
+                    onChange={(e) => setBankNumber(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 font-mono disabled:opacity-60"
+                  />
+                </div>
+
+                {user.role === 'owner' && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        await api.updateSettings({
+                          active_phase: activePhaseInput,
+                          bank_name: bankName,
+                          bank_account_number: bankNumber,
+                        });
+                        notify('ok', 'Pengaturan fase & rekening usaha resmi tersimpan di Cloudflare D1.');
+                        await refreshAll();
+                      } catch (err) {
+                        notify('err', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
+                      }
+                    }}
+                    className="w-full py-3 rounded-2xl bg-[#0A0A0B] text-white font-semibold hover:bg-zinc-800 transition"
+                  >
+                    Simpan Pengaturan Resmi
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Workers / Freelancers & Social Media Admin */}
+            <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
+              <h2 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-[#7C3AED]" /> Pekerja Lepas & Admin Medsos
+              </h2>
+              <div className="space-y-2.5">
+                {settingsData.workers.map((w) => (
+                  <div
+                    key={w.id}
+                    className="p-3.5 rounded-2xl bg-[#F7F7F5] border border-black/[0.05] flex items-center justify-between text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-[#0A0A0B]">{w.name}</p>
+                      <p className="text-[11px] text-[#737373]">
+                        {w.role_type === 'social_admin' ? 'Admin Medsos' : 'Pekerja Lepas'} · Unit {w.specialty_unit} ·{' '}
+                        {w.whatsapp}
+                      </p>
+                    </div>
+                    <span className="font-mono font-bold text-[#0A0A0B]">{formatIDR(w.honor_rate)}</span>
+                  </div>
+                ))}
+              </div>
+
+              {user.role === 'owner' && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      await api.addWorker({
+                        name: newWorkerName,
+                        whatsapp: newWorkerWa,
+                        role_type: newWorkerRole,
+                        specialty_unit: newWorkerRole === 'social_admin' ? 'brand' : 'studio',
+                        honor_rate: Number(newWorkerHonor || 0),
+                        start_date: new Date().toISOString().slice(0, 10),
+                      });
+                      setNewWorkerName('');
+                      setNewWorkerWa('');
+                      notify('ok', 'Data pekerja ditambahkan! Anda dapat menerbitkan Kontrak 02 di tab 7 Kontrak.');
+                      await refreshAll();
+                    } catch (err) {
+                      notify('err', err instanceof Error ? err.message : 'Gagal menambah pekerja.');
+                    }
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-black/[0.06]"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newWorkerName}
+                    onChange={(e) => setNewWorkerName(e.target.value)}
+                    placeholder="Nama pekerja / admin"
+                    className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={newWorkerWa}
+                    onChange={(e) => setNewWorkerWa(e.target.value)}
+                    placeholder="WhatsApp (08xx...)"
+                    className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+                  />
+                  <select
+                    value={newWorkerRole}
+                    onChange={(e) => setNewWorkerRole(e.target.value as 'worker' | 'social_admin')}
+                    className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
+                  >
+                    <option value="worker">Pekerja Lepas / Honorer</option>
+                    <option value="social_admin">Admin Media Sosial</option>
+                  </select>
+                  <button type="submit" className="py-2 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold">
+                    + Tambah Personel
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+
+          {/* Immutable Audit Log */}
+          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
+                <History className="w-4 h-4 text-[#7C3AED]" /> Jejak Audit Permanen (Tidak Dapat Dihapus)
+              </h2>
+              <span className="text-[11px] text-[#737373]">{auditLogs.length} catatan terakhir</span>
+            </div>
+            <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+              {auditLogs.map((log) => (
+                <div
+                  key={log.id}
+                  className="p-3.5 rounded-2xl bg-[#F7F7F5] border border-black/[0.05] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-black/10 mr-2">
+                      {log.action}
+                    </span>
+                    <span className="text-[#0A0A0B]">{log.summary}</span>
+                  </div>
+                  <div className="text-[11px] text-[#737373] shrink-0">
+                    <strong>{log.actor_name}</strong> · {log.created_at}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      <ContractDocumentModal contract={previewContract} onClose={() => setPreviewContract(null)} />
+    </div>
+  );
+};

@@ -1,0 +1,33 @@
+{
+  "name": "ANARA — Beyond Value",
+  "short_name": "ANARA",
+  "description": "Aplikasi pemesanan, kontrak digital, keuangan, dan automasi kerja ANARA (Studio, Edukasi, Tech).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F7F7F5",
+  "theme_color": "#0A0A0B",
+  "lang": "id",
+  "categories": ["business", "productivity", "education"],
+  "icons": [
+    {
+      "src": "./logo/favicon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./logo/favicon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./logo/app-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

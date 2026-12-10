@@ -1,0 +1,199 @@
+import {
+  AuditLogItem,
+  AuthUser,
+  AutomationRule,
+  ContractItem,
+  FinanceSplit,
+  MediaCalendarItem,
+  NotificationLog,
+  OrderRecord,
+  PackageItem,
+  PublicInfo,
+  SettlementRecord,
+  WorkerItem,
+} from './types';
+
+const TOKEN_KEY = 'anara_auth_token_v1';
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string>),
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(path, { ...options, headers });
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error('BACKEND_UNAVAILABLE');
+  }
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Permintaan gagal (${res.status})`);
+  }
+  return data as T;
+}
+
+export const api = {
+  health: () => apiFetch<{ ok: boolean; database: string; packagesCount: number }>('/api/health'),
+
+  getCatalog: () => apiFetch<{ packages: PackageItem[]; publicInfo: PublicInfo }>('/api/public/catalog'),
+
+  createOrder: (payload: Record<string, unknown>) =>
+    apiFetch<{ order: OrderRecord; contract: { id: string; contract_number: string; verify_code: string } }>(
+      '/api/public/orders',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  trackOrder: (orderNumber: string) =>
+    apiFetch<{
+      order: OrderRecord;
+      events: Array<{ id: string; title: string; description: string | null; actor_name: string; created_at: string }>;
+      sop_checks: Array<{ id: string; sop_code: string; label: string; is_done: number; checked_by: string | null }>;
+      contracts: ContractItem[];
+      signatures: Array<{ id: string; contract_id: string; signer_name: string; ip_address: string; signed_at: string; doc_hash: string }>;
+      invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan'; amount: number; due_date: string; status: string; paid_at: string | null }>;
+      payments: Array<{ id: string; invoice_id: string; payer_name: string; amount: number; transfer_ref: string | null; status: string; created_at: string }>;
+      files: Array<{ id: string; file_category: string; file_name: string; file_url: string | null; file_size_kb: number; is_locked?: boolean; is_edu_confidential: number }>;
+      paymentInfo: PublicInfo;
+    }>(`/api/public/orders/${encodeURIComponent(orderNumber)}`),
+
+  signContract: (contractId: string, signer_name: string, verify_code: string) =>
+    apiFetch<{ ok: boolean; signature_id: string; ip_address: string }>(`/api/public/contracts/${contractId}/sign`, {
+      method: 'POST',
+      body: JSON.stringify({ signer_name, verify_code }),
+    }),
+
+  uploadPaymentProof: (orderNumber: string, payload: { invoice_id: string; payer_name: string; transfer_ref: string; proof_note: string }) =>
+    apiFetch<{ ok: boolean; payment_id: string }>(`/api/public/orders/${encodeURIComponent(orderNumber)}/payment-proof`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getAuthProfiles: () =>
+    apiFetch<{ profiles: Array<{ id: string; name: string; role: string; title: string; unit: string }> }>('/api/auth/profiles'),
+
+  login: (profile_id: string, pin: string) =>
+    apiFetch<{ token: string; user: AuthUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ profile_id, pin }),
+    }),
+
+  me: () => apiFetch<{ user: AuthUser }>('/api/auth/me'),
+
+  getDashboardSummary: () =>
+    apiFetch<{
+      user: AuthUser;
+      activeByUnit: { studio: number; edukasi: number; tech: number };
+      totalOrders: number;
+      completedOrders: number;
+      finance: {
+        activePhase: 1 | 2 | 3;
+        monthlyRevenue: number;
+        cashBalance: number;
+        emergencyFund: number;
+        emergencyCap: number;
+        totalOwnerProfit: number;
+        totalPartnerProfit: number;
+        partnerHonorRole: number;
+        nextSettlementDate: string;
+        toolsThresholdMet: boolean;
+        recruitmentThresholdMet: boolean;
+        targetMinimalMonthly: number;
+        targetOptimalMonthly: number;
+        monthlySeries: Array<{ month: string; realisasi: number; minimal: number; optimal: number }>;
+      } | null;
+    }>('/api/dashboard/summary'),
+
+  getOrders: () => apiFetch<{ orders: OrderRecord[] }>('/api/orders'),
+
+  updateOrder: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean }>(`/api/orders/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  toggleSopCheck: (orderId: string, checkId: string) =>
+    apiFetch<{ ok: boolean; is_done: number }>(`/api/orders/${orderId}/sop/${checkId}/toggle`, { method: 'POST' }),
+
+  addOrderFile: (orderId: string, payload: { file_category: string; file_name: string; file_url?: string; file_size_kb?: number }) =>
+    apiFetch<{ ok: boolean; file_id: string }>(`/api/orders/${orderId}/files`, { method: 'POST', body: JSON.stringify(payload) }),
+
+  confirmPayment: (orderId: string, payment_type: 'dp' | 'pelunasan') =>
+    apiFetch<{ ok: boolean; split?: unknown }>(`/api/payments/${orderId}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ payment_type }),
+    }),
+
+  getContracts: () =>
+    apiFetch<{
+      templates: Array<{ code: '01' | '02' | '03' | '04' | '05' | '06' | '07'; name: string; prefix: string | null; sourceLabel: string }>;
+      contracts: ContractItem[];
+    }>('/api/contracts'),
+
+  generateContract: (payload: { template_code: string; order_id?: string; worker_id?: string }) =>
+    apiFetch<{ ok: boolean; contract_id: string; contract_number: string; verify_code: string }>('/api/contracts/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getFinance: () =>
+    apiFetch<{
+      activePhase: 1 | 2 | 3;
+      splits: FinanceSplit[];
+      ledger: Array<{ id: string; entry_type: 'in' | 'out'; bucket: string; description: string; amount: number; recorded_by: string; created_at: string }>;
+      settlements: SettlementRecord[];
+    }>('/api/finance'),
+
+  createSettlement: (month_key?: string, notes?: string) =>
+    apiFetch<{ ok: boolean; settlement_id: string }>('/api/finance/settlements', {
+      method: 'POST',
+      body: JSON.stringify({ month_key, notes }),
+    }),
+
+  approveSettlement: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/finance/settlements/${id}/approve`, { method: 'POST' }),
+
+  getAutomation: () => apiFetch<{ rules: AutomationRule[]; notifications: NotificationLog[] }>('/api/automation'),
+
+  updateAutomation: (id: string, payload: { is_enabled?: boolean; wa_template?: string }) =>
+    apiFetch<{ ok: boolean }>(`/api/automation/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  runAutomationCheck: () => apiFetch<{ ok: boolean; summary: string }>('/api/automation/run-check', { method: 'POST' }),
+
+  getMediaCalendar: () => apiFetch<{ items: MediaCalendarItem[] }>('/api/media-calendar'),
+
+  createMediaItem: (payload: { unit: string; title: string; caption: string; scheduled_date: string; platform: string }) =>
+    apiFetch<{ ok: boolean; id: string }>('/api/media-calendar', { method: 'POST', body: JSON.stringify(payload) }),
+
+  getSettings: () =>
+    apiFetch<{ settings: Record<string, string>; packages: PackageItem[]; workers: WorkerItem[] }>('/api/settings'),
+
+  updateSettings: (payload: Record<string, string>) =>
+    apiFetch<{ ok: boolean }>('/api/settings', { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  updatePackage: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean }>(`/api/packages/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  addWorker: (payload: { name: string; role_type: string; specialty_unit: string; whatsapp: string; honor_rate: number; start_date: string }) =>
+    apiFetch<{ ok: boolean; id: string }>('/api/workers', { method: 'POST', body: JSON.stringify(payload) }),
+
+  getAuditLogs: () => apiFetch<{ logs: AuditLogItem[] }>('/api/audit'),
+};
