@@ -396,7 +396,7 @@ export const ContractDocumentModal: React.FC<ContractDocumentModalProps> = ({ co
 
             {/* Footer */}
             <div className="pt-4 border-t border-black/[0.06] flex items-center justify-between text-[10px] text-[#737373]">
-              <span>ANARA · Beyond Value · Sintang, Kalimantan Barat</span>
+              <span>ANARA · Beyond Value</span>
               <span className="font-mono">Hash: {contract.doc_hash.slice(0, 14)}</span>
             </div>
           </div>

@@ -59,6 +59,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
   const [techDomain, setTechDomain] = useState('');
   const [includeSourceCode, setIncludeSourceCode] = useState(false);
 
+  const [paymentOption, setPaymentOption] = useState<'dp50' | 'full'>('full');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -72,8 +73,8 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
   const totalQty = items.reduce((s, i) => s + i.qty, 0);
   const grandTotal = items.reduce((s, i) => s + i.pkg.price_min * i.qty, 0);
   const hasRangePkg = items.some((i) => i.pkg.price_type === 'range');
-  const dpScheme = items.some((i) => i.pkg.dp_scheme === '30/70') ? '30/70' : '50/50';
-  const estDp = Math.round(grandTotal * (dpScheme === '30/70' ? 0.3 : 0.5));
+  const estDp = Math.round(grandTotal * 0.5);
+  const payNowAmount = paymentOption === 'full' ? grandTotal : estDp;
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,6 +98,8 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
         client_email: clientEmail.trim() || null,
         package_id: items[0].pkg.id,
         items: payloadItems,
+        payment_option: paymentOption,
+        dp_scheme: paymentOption === 'full' ? '100/0' : '50/50',
         brief: brief.trim(),
         deadline,
         referral_by: referralBy.trim() || null,
@@ -107,8 +110,10 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
         include_source_code: hasTech ? includeSourceCode : false,
       });
 
-      setResult({ order: res.order, contract: res.contract, itemSummary: summaryText });
       onClearCart();
+      onClose();
+      // Langsung arahkan pelanggan ke halaman Pembayaran (Invoice langsung terbit & Tanda Tangan 1-Klik)
+      onGoTrack(res.order.order_number);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyelesaikan checkout pesanan.');
     } finally {
@@ -290,19 +295,65 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                     })}
                   </div>
 
+                  {/* Payment Option Selector: DP 50% vs Langsung Pelunasan 100% */}
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-[#0A0A0B]">
+                      Pilih Skema Pembayaran (Invoice Langsung Terbit) *
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentOption('dp50')}
+                        className={`p-3.5 rounded-2xl border text-left transition space-y-1 ${
+                          paymentOption === 'dp50'
+                            ? 'bg-[#0A0A0B] text-white border-[#0A0A0B] shadow-md'
+                            : 'bg-[#F7F7F5] text-[#0A0A0B] border-black/10 hover:border-black/25'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold">DP 50% Dulu</div>
+                        <div className={`text-sm font-display font-bold ${paymentOption === 'dp50' ? 'text-[#1FA2FF]' : 'text-[#7C3AED]'}`}>
+                          {formatIDR(estDp)}
+                        </div>
+                        <div className={`text-[10px] ${paymentOption === 'dp50' ? 'text-zinc-300' : 'text-[#737373]'}`}>
+                          Sisa 50% saat pelunasan
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPaymentOption('full')}
+                        className={`p-3.5 rounded-2xl border text-left transition space-y-1 ${
+                          paymentOption === 'full'
+                            ? 'bg-[#0A0A0B] text-white border-[#0A0A0B] shadow-md'
+                            : 'bg-[#F7F7F5] text-[#0A0A0B] border-black/10 hover:border-black/25'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold">Langsung Pelunasan 100%</div>
+                        <div className={`text-sm font-display font-bold ${paymentOption === 'full' ? 'text-emerald-400' : 'text-[#0F9D76]'}`}>
+                          {formatIDR(grandTotal)}
+                        </div>
+                        <div className={`text-[10px] ${paymentOption === 'full' ? 'text-zinc-300' : 'text-[#737373]'}`}>
+                          1x bayar, langsung lunas & bebas antre
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Subtotal Summary */}
                   <div className="p-4 rounded-2xl bg-[#0A0A0B] text-white space-y-1.5">
                     <div className="flex items-center justify-between text-xs text-zinc-300">
                       <span>Total ({totalQty} pesanan)</span>
-                      <span>Skema DP {dpScheme}</span>
+                      <span>{paymentOption === 'full' ? 'Langsung Pelunasan 100%' : 'DP 50% + Pelunasan 50%'}</span>
                     </div>
                     <div className="flex items-baseline justify-between">
-                      <span className="text-xl font-display font-bold">{formatIDR(grandTotal)}</span>
-                      <span className="text-xs text-[#1FA2FF] font-semibold">Est. DP {formatIDR(estDp)}</span>
+                      <span className="text-xl font-display font-bold">{formatIDR(payNowAmount)}</span>
+                      <span className="text-xs text-emerald-400 font-semibold">
+                        {paymentOption === 'full' ? 'Bayar Lunas Sekarang' : `DP 50% dari ${formatIDR(grandTotal)}`}
+                      </span>
                     </div>
                     {hasRangePkg && (
                       <p className="text-[10px] text-zinc-400 pt-1">
-                        Paket kisaran akan dikunci nilai akhirnya pada penawaran tertulis (berlaku 7 hari).
+                        Invoice langsung terbit otomatis & Anda langsung diarahkan ke halaman pembayaran.
                       </p>
                     )}
                   </div>
@@ -466,7 +517,13 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                     className="w-full py-3.5 px-5 rounded-2xl bg-aura-gradient text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#7C3AED]/20 hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition"
                   >
                     <Sparkles className="w-4 h-4" />
-                    <span>{submitting ? 'Memproses Checkout...' : `Checkout Sekarang (${formatIDR(grandTotal)})`}</span>
+                    <span>
+                      {submitting
+                        ? 'Menerbitkan Invoice & Mengarahkan...'
+                        : paymentOption === 'full'
+                        ? `Checkout & Bayar Lunas (${formatIDR(payNowAmount)})`
+                        : `Checkout & Bayar DP 50% (${formatIDR(payNowAmount)})`}
+                    </span>
                   </button>
                 </form>
               )}

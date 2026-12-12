@@ -342,7 +342,7 @@ export async function generateInvoicePngBlob(invoice: InvoiceDocumentData): Prom
   // Footer
   ctx.fillStyle = '#737373';
   ctx.font = '600 16px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('ANARA · Beyond Value · Sintang, Kalimantan Barat', pad, H - 72);
+  ctx.fillText('ANARA · Beyond Value', pad, H - 72);
   ctx.textAlign = 'right';
   ctx.fillText(`Konfirmasi WA: ${OFFICIAL_WA_DISPLAY}`, W - pad, H - 72);
 

@@ -99,7 +99,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F7F7F5] border border-black/[0.08]">
                 <span className="w-2 h-2 rounded-full bg-aura-gradient" />
                 <span className="text-[11px] font-label text-[#C6A15B] font-semibold">
-                  BEYOND VALUE · SINTANG, KALIMANTAN BARAT
+                  BEYOND VALUE
                 </span>
               </div>
 

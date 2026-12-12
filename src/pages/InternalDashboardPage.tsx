@@ -842,12 +842,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                       <span className="font-display font-bold">{formatIDR(selectedOrder.final_amount)}</span>
                     </div>
 
-                    {user.role === 'owner' ? (
-                      <p className="text-[11px] text-[#9A7836] bg-[#C6A15B]/15 p-2.5 rounded-xl leading-relaxed">
-                        <strong>Pemisahan Kas Aktif:</strong> Pemilik tidak memegang kas harian. Konfirmasi pembayaran
-                        dilakukan melalui akun Manager Keuangan (M. Fadilah Alkadri).
-                      </p>
-                    ) : selectedOrder.dp_scheme === '100/0' ? (
+                    {selectedOrder.dp_scheme === '100/0' ? (
                       <button
                         disabled={selectedOrder.is_fully_paid === 1}
                         onClick={async () => {

@@ -65,10 +65,12 @@ export const api = {
   getCatalog: () => apiFetch<{ packages: PackageItem[]; publicInfo: PublicInfo }>('/api/public/catalog'),
 
   createOrder: (payload: Record<string, unknown>) =>
-    apiFetch<{ order: OrderRecord; contract: { id: string; contract_number: string; verify_code: string } }>(
-      '/api/public/orders',
-      { method: 'POST', body: JSON.stringify(payload) }
-    ),
+    apiFetch<{
+      order: OrderRecord;
+      contract: { id: string; contract_number: string; verify_code: string };
+      invoice?: { id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string };
+      gatewayProvider?: string;
+    }>('/api/public/orders', { method: 'POST', body: JSON.stringify(payload) }),
 
   trackOrder: (orderNumber: string) =>
     apiFetch<{
@@ -83,7 +85,7 @@ export const api = {
       paymentInfo: PublicInfo;
     }>(`/api/public/orders/${encodeURIComponent(orderNumber)}`),
 
-  signContract: (contractId: string, signer_name: string, verify_code: string) =>
+  signContract: (contractId: string, signer_name: string, verify_code = 'ONE_CLICK_APPROVAL') =>
     apiFetch<{ ok: boolean; signature_id: string; ip_address: string }>(`/api/public/contracts/${contractId}/sign`, {
       method: 'POST',
       body: JSON.stringify({ signer_name, verify_code }),

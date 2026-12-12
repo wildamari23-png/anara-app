@@ -57,7 +57,6 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
   const [previewContract, setPreviewContract] = useState<ContractItem | null>(null);
   const [previewInvoice, setPreviewInvoice] = useState<InvoiceDocumentData | null>(null);
   const [signerName, setSignerName] = useState('');
-  const [verifyCode, setVerifyCode] = useState('');
   const [signing, setSigning] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
@@ -96,9 +95,8 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     setSigning(true);
     setActionMsg(null);
     try {
-      await api.signContract(contract.id, signerName, verifyCode);
-      setActionMsg('Kontrak berhasil disetujui secara digital! Tagihan DP otomatis diterbitkan.');
-      setVerifyCode('');
+      await api.signContract(contract.id, signerName || data?.order.client_name || 'Klien ANARA');
+      setActionMsg('Kontrak berhasil ditandatangani & disetujui secara digital! Invoice Anda siap dibayar langsung.');
       await loadOrder(data!.order.order_number);
     } catch (err) {
       setActionMsg(err instanceof Error ? err.message : 'Gagal menyetujui kontrak.');
@@ -125,9 +123,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
         proof_file: preparedFiles[0] || null,
       });
       setActionMsg(
-        preparedFiles.length > 1
-          ? `${preparedFiles.length} berkas bukti bayar berhasil dikirim! Menunggu konfirmasi Manager Keuangan ANARA.`
-          : 'Bukti bayar QRIS berhasil terkirim! Menunggu konfirmasi Manager Keuangan ANARA (M. Fadilah Alkadri).'
+        'Pembayaran berhasil & langsung terverifikasi LUNAS secara otomatis! Invoice/Kuitansi resmi dan progres pesanan telah diperbarui.'
       );
       setTransferRef('');
       setProofNote('');
@@ -340,32 +336,21 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                       ) : (
                         <div className="space-y-2.5 pt-2 border-t border-black/[0.06]">
                           <p className="text-[11px] text-[#737373]">
-                            Setujui kontrak secara digital dengan nama terang & kode verifikasi 6 digit yang dikirim oleh
-                            Admin WhatsApp ANARA (<strong className="text-[#0A0A0B]">{OFFICIAL_WA_DISPLAY}</strong>).
+                            Cukup pastikan nama Anda sesuai lalu klik tombol di bawah untuk menandatangani persetujuan kontrak secara digital (tanpa PIN / kode WA).
                           </p>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              value={signerName}
-                              onChange={(e) => setSignerName(e.target.value)}
-                              placeholder="Nama terang Anda"
-                              className="px-3 py-2.5 rounded-xl bg-white border border-black/10 text-xs focus:border-[#7C3AED] focus:outline-none"
-                            />
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={verifyCode}
-                              onChange={(e) => setVerifyCode(e.target.value)}
-                              placeholder="Kode konfirmasi 6 digit"
-                              className="px-3 py-2.5 rounded-xl bg-white border border-black/10 text-xs font-mono focus:border-[#7C3AED] focus:outline-none"
-                            />
-                          </div>
+                          <input
+                            type="text"
+                            value={signerName}
+                            onChange={(e) => setSignerName(e.target.value)}
+                            placeholder="Nama terang Anda"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/10 text-xs font-semibold focus:border-[#7C3AED] focus:outline-none"
+                          />
                           <button
                             onClick={() => handleSignContract(ct)}
                             disabled={signing}
-                            className="w-full py-2.5 rounded-xl bg-aura-gradient text-white text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition"
+                            className="w-full py-3 rounded-xl bg-aura-gradient text-white text-xs font-bold hover:opacity-95 active:scale-[0.98] transition shadow-md shadow-[#7C3AED]/20"
                           >
-                            {signing ? 'Menyimpan Jejak Persetujuan...' : 'Setujui Kontrak Secara Digital'}
+                            {signing ? 'Menyimpan Tanda Tangan...' : '✍️ Tanda Tangan Persetujuan Kontrak'}
                           </button>
                         </div>
                       )}
@@ -375,8 +360,8 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
               )}
             </div>
 
-            {/* Invoices & Payment Proof Upload */}
-            <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
+            {/* Invoices & Payment Proof Upload (shown first on mobile right after checkout!) */}
+            <div className="order-first lg:order-none bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
               <h3 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-[#0F9D76]" /> Tagihan & Pembayaran
               </h3>
@@ -408,7 +393,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                     NMID: <span className="font-mono font-bold text-[#0A0A0B]">{OFFICIAL_QRIS_NMID}</span> · Semua Bank & E-Wallet
                   </div>
                   <div className="text-[11px] text-[#737373]">
-                    Scan QRIS di samping lalu unggah screenshot bukti bayar di bawah ini untuk dikonfirmasi Manager Keuangan (M. Fadilah Alkadri).
+                    Invoice langsung terbit otomatis. Bayar via Payment Gateway atau scan QRIS lalu klik konfirmasi di bawah — status langsung <strong>LUNAS otomatis</strong> tanpa perlu tunggu bagian keuangan!
                   </div>
                 </div>
               </div>
@@ -555,15 +540,15 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                           <button
                             onClick={() => handleUploadProof(inv.id)}
                             disabled={uploadingProof}
-                            className="w-full py-2.5 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-zinc-800 transition"
+                            className="w-full py-2.5 rounded-xl bg-[#0F9D76] text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-95 active:scale-[0.98] transition shadow-sm"
                           >
                             <Upload className="w-3.5 h-3.5" />
                             <span>
                               {uploadingProof
-                                ? 'Mengunggah Bukti...'
+                                ? 'Memproses Pembayaran Otomatis...'
                                 : proofFiles.length > 1
-                                ? `Kirim ${proofFiles.length} Bukti Pembayaran`
-                                : 'Kirim Bukti Pembayaran QRIS'}
+                                ? `Konfirmasi Bayar + ${proofFiles.length} Bukti (Otomatis Lunas)`
+                                : 'Konfirmasi Sudah Bayar QRIS (Otomatis Lunas)'}
                             </span>
                           </button>
                         </div>

@@ -428,7 +428,7 @@ export const InvoiceDocumentModal: React.FC<InvoiceDocumentModalProps> = ({ invo
 
             {/* Footer */}
             <div className="pt-4 border-t border-black/[0.06] flex items-center justify-between text-[10px] text-[#737373]">
-              <span>ANARA · Beyond Value · Sintang, Kalimantan Barat</span>
+              <span>ANARA · Beyond Value</span>
               <span>WA Resmi: {OFFICIAL_WA_DISPLAY} · QRIS NMID {OFFICIAL_QRIS_NMID}</span>
             </div>
           </div>
