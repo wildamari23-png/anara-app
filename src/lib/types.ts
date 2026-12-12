@@ -108,11 +108,25 @@ export interface FileItem {
   created_at: string;
 }
 
+export interface OrderLineItem {
+  package_id: string;
+  package_name: string;
+  unit: UnitType;
+  qty: number;
+  unit_price: number;
+  subtotal: number;
+  client_offer?: number;
+  worker_offer?: number | null;
+  agreed_price?: number | null;
+  nego_status?: 'pending_review' | 'approved' | 'countered' | 'agreed';
+  nego_note?: string | null;
+}
+
 export interface ContractItem {
   id: string;
   order_id: string | null;
   worker_id: string | null;
-  template_code: '01' | '02' | '03' | '04' | '05' | '06' | '07';
+  template_code: '01' | '02' | '03' | '04' | '05' | '06' | '07' | '08';
   template_name: string;
   contract_number: string;
   title: string;

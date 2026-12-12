@@ -97,8 +97,8 @@ export const ORDER_STATUS_META: Record<
     dotColor: '#737373',
   },
   penawaran_kontrak: {
-    label: 'Penawaran & Kontrak',
-    short: 'Kontrak',
+    label: 'Negosiasi & Penawaran',
+    short: 'Negosiasi',
     step: 2,
     badgeClass: 'bg-[#7C3AED]/10 text-[#7C3AED] border-[#7C3AED]/25',
     dotColor: '#7C3AED',

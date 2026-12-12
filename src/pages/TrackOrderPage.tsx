@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Search,
@@ -15,10 +15,13 @@ import {
   ReceiptText,
   QrCode,
   Paperclip,
+  Handshake,
+  RefreshCw,
+  Sparkles,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { prepareFileForUpload } from '../lib/fileUpload';
-import { ContractItem, OrderRecord, PublicInfo } from '../lib/types';
+import { ContractItem, OrderLineItem, OrderRecord, PublicInfo } from '../lib/types';
 import {
   KANBAN_STAGES,
   OFFICIAL_QRIS_IMAGE,
@@ -50,7 +53,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string; paid_at: string | null }>;
     payments: Array<{ id: string; invoice_id: string; payer_name: string; amount: number; transfer_ref: string | null; status: string; created_at: string }>;
     files: Array<{ id: string; file_category: string; file_name: string; file_url: string | null; file_size_kb: number; is_locked?: boolean; is_edu_confidential: number }>;
-    paymentInfo: PublicInfo;
+    paymentInfo: PublicInfo & { gatewayProvider?: string };
   } | null>(null);
 
   // Contract & Invoice preview states
@@ -60,7 +63,15 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
   const [signing, setSigning] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
-  // Payment proof upload state (supports MULTIPLE files + automatic payment gateway)
+  // Per-item negotiation states (customer response + final checkout option)
+  const [reofferInputs, setReofferInputs] = useState<Record<number, string>>({});
+  const [reofferNotes, setReofferNotes] = useState<Record<number, string>>({});
+  const [reofferOpenIdx, setReofferOpenIdx] = useState<number | null>(null);
+  const [negoBusy, setNegoBusy] = useState(false);
+  const [finalPayOption, setFinalPayOption] = useState<'dp50' | 'full'>('full');
+  const [finalizingCheckout, setFinalizingCheckout] = useState(false);
+
+  // Payment proof upload state (ONLY shown when gatewayProvider === 'manual')
   const [transferRef, setTransferRef] = useState('');
   const [proofNote, setProofNote] = useState('');
   const [proofFiles, setProofFiles] = useState<File[]>([]);
@@ -71,10 +82,9 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     if (!num.trim()) return;
     setLoading(true);
     setError(null);
-    setActionMsg(null);
     try {
       const res = await api.trackOrder(num.trim());
-      setData(res);
+      setData(res as typeof data);
       setSignerName(res.order.client_name);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pesanan tidak ditemukan.');
@@ -91,17 +101,123 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     }
   }, [initialOrderNumber]);
 
+  // Parse per-item negotiation items from order.items_json
+  const lineItems = useMemo<OrderLineItem[]>(() => {
+    if (!data?.order.items_json) return [];
+    try {
+      const parsed = JSON.parse(data.order.items_json);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }, [data?.order.items_json]);
+
+  const hasNegotiationItems = lineItems.some((it) => Boolean(it.nego_status));
+  const allItemsAgreed = hasNegotiationItems && lineItems.every((it) => it.nego_status === 'agreed');
+  const hasActionableItems = lineItems.some((it) => it.nego_status === 'approved' || it.nego_status === 'countered');
+  const agreedGrandTotal = useMemo(() => {
+    if (!hasNegotiationItems) return data?.order.final_amount || 0;
+    return lineItems.reduce(
+      (sum, it) => sum + Number(it.agreed_price ?? it.worker_offer ?? it.client_offer ?? it.subtotal ?? 0),
+      0
+    );
+  }, [hasNegotiationItems, lineItems, data?.order.final_amount]);
+
+  const activeGateway = data?.paymentInfo?.gatewayProvider || 'manual';
+  const isGatewayMode = activeGateway !== 'manual';
+
   const handleSignContract = async (contract: ContractItem) => {
     setSigning(true);
     setActionMsg(null);
     try {
       await api.signContract(contract.id, signerName || data?.order.client_name || 'Klien ANARA');
-      setActionMsg('Kontrak berhasil ditandatangani & disetujui secara digital! Invoice Anda siap dibayar langsung.');
+      setActionMsg('Kontrak berhasil ditandatangani & disetujui secara digital!');
       await loadOrder(data!.order.order_number);
     } catch (err) {
       setActionMsg(err instanceof Error ? err.message : 'Gagal menyetujui kontrak.');
     } finally {
       setSigning(false);
+    }
+  };
+
+  const handleAcceptItem = async (idx: number) => {
+    if (!data) return;
+    setNegoBusy(true);
+    setActionMsg(null);
+    try {
+      const res = await api.respondNegotiation(data.order.order_number, { action: 'accept', item_index: idx });
+      setActionMsg(
+        res.all_agreed
+          ? 'Semua item telah SEPAKAT! Silakan pilih pembayaran DP 50% atau Pelunasan 100% di bawah untuk menerbitkan invoice.'
+          : 'Harga item berhasil disetujui! Silakan selesaikan persetujuan item lainnya.'
+      );
+      await loadOrder(data.order.order_number);
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Gagal menyetujui harga item.');
+    } finally {
+      setNegoBusy(false);
+    }
+  };
+
+  const handleAcceptAllItems = async () => {
+    if (!data) return;
+    setNegoBusy(true);
+    setActionMsg(null);
+    try {
+      const res = await api.respondNegotiation(data.order.order_number, { action: 'accept_all' });
+      setActionMsg(
+        res.all_agreed
+          ? 'Seluruh harga negosiasi SEPAKAT! Silakan pilih DP 50% atau Pelunasan 100% untuk lanjut pembayaran.'
+          : 'Semua item yang sudah ditinjau pekerja telah Anda setujui.'
+      );
+      await loadOrder(data.order.order_number);
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Gagal menyetujui semua item.');
+    } finally {
+      setNegoBusy(false);
+    }
+  };
+
+  const handleReofferItem = async (idx: number) => {
+    if (!data) return;
+    const val = Math.round(Number(reofferInputs[idx] || 0));
+    if (!val || val <= 0) {
+      setActionMsg('Masukkan nominal tawaran ulang yang valid.');
+      return;
+    }
+    setNegoBusy(true);
+    setActionMsg(null);
+    try {
+      await api.respondNegotiation(data.order.order_number, {
+        action: 'reoffer',
+        item_index: idx,
+        client_offer: val,
+        client_note: reofferNotes[idx] || undefined,
+      });
+      setReofferOpenIdx(null);
+      setActionMsg('Tawaran ulang Anda telah dikirim ke tim pelaksana! Anda akan menerima notifikasi email saat ditinjau.');
+      await loadOrder(data.order.order_number);
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Gagal mengirim tawaran ulang.');
+    } finally {
+      setNegoBusy(false);
+    }
+  };
+
+  const handleFinalizeCheckout = async () => {
+    if (!data) return;
+    setFinalizingCheckout(true);
+    setActionMsg(null);
+    try {
+      const res = await api.finalizeNegotiationCheckout(data.order.order_number, finalPayOption);
+      setActionMsg(
+        `Checkout final berhasil! Invoice ${res.invoice.invoice_number} (${formatIDR(res.invoice.amount)}) otomatis terbit. Silakan selesaikan pembayaran di bawah.`
+      );
+      await loadOrder(data.order.order_number);
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Gagal menyelesaikan checkout.');
+    } finally {
+      setFinalizingCheckout(false);
     }
   };
 
@@ -130,7 +246,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
       setProofFiles([]);
       await loadOrder(data.order.order_number);
     } catch (err) {
-      setActionMsg(err instanceof Error ? err.message : 'Gagal mengunggah bukti bayar.');
+      setActionMsg(err instanceof Error ? err.message : 'Gagal memproses pembayaran.');
     } finally {
       setUploadingProof(false);
     }
@@ -145,13 +261,13 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
       if (res.payment_url) {
         window.open(res.payment_url, '_blank', 'noopener,noreferrer');
         setActionMsg(
-          `Tautan pembayaran otomatis (${res.provider.toUpperCase()}) terbuka! Setelah Anda membayar, status tagihan otomatis berubah LUNAS tanpa perlu konfirmasi manual.`
+          `Halaman pembayaran otomatis (${res.provider.toUpperCase()}) terbuka! Begitu Anda selesai membayar, status tagihan otomatis berubah LUNAS.`
         );
       } else {
         setActionMsg(res.message || 'Tautan pembayaran dibuat.');
       }
     } catch (err) {
-      setActionMsg(err instanceof Error ? err.message : 'Gagal membuat pembayaran otomatis.');
+      setActionMsg(err instanceof Error ? err.message : 'Gagal membuat tautan pembayaran otomatis.');
     } finally {
       setCreatingGatewayPay(null);
     }
@@ -168,10 +284,10 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
         className="bg-white rounded-3xl p-6 sm:p-8 border border-black/[0.06] shadow-xs"
       >
         <span className="text-[11px] font-label text-[#C6A15B] font-semibold">
-          LACAK PROGRES · PERSETUJUAN DIGITAL · UNDUH FILE AKHIR
+          NEGOSIASI HARGA · PERSETUJUAN DIGITAL · PEMBAYARAN OTOMATIS
         </span>
         <h1 className="text-2xl sm:text-3xl font-display font-bold text-[#0A0A0B] mt-1 mb-4">
-          Lacak Pesanan ANARA
+          Lacak & Negosiasi Pesanan ANARA
         </h1>
 
         <form
@@ -196,7 +312,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
             disabled={loading}
             className="px-6 py-3.5 rounded-2xl bg-[#0A0A0B] text-white text-sm font-semibold hover:bg-zinc-800 active:scale-[0.98] transition"
           >
-            {loading ? 'Mencari...' : 'Lacak Sekarang'}
+            {loading ? 'Mencari...' : 'Buka Pesanan'}
           </button>
         </form>
       </motion.div>
@@ -244,14 +360,17 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                 </div>
                 <h2 className="text-xl font-display font-bold text-[#0A0A0B]">{data.order.package_name}</h2>
                 <p className="text-xs text-[#737373] mt-1">
-                  Klien: <strong className="text-[#0A0A0B]">{data.order.client_name}</strong> · Penanggung Jawab:{' '}
+                  Klien: <strong className="text-[#0A0A0B]">{data.order.client_name}</strong>
+                  {data.order.client_email ? ` (${data.order.client_email})` : ''} · PJ:{' '}
                   <strong className="text-[#0A0A0B]">{data.order.assignee_name}</strong>
                 </p>
               </div>
 
               <div className="bg-[#F7F7F5] rounded-2xl p-4 border border-black/[0.05] sm:text-right shrink-0">
-                <div className="text-[10px] font-label text-[#737373]">NILAI AKHIR ({data.order.dp_scheme})</div>
-                <div className="text-xl font-display font-bold text-[#0A0A0B]">{formatIDR(data.order.final_amount)}</div>
+                <div className="text-[10px] font-label text-[#737373]">
+                  {allItemsAgreed || !hasNegotiationItems ? `TOTAL SEPAKAT (${data.order.dp_scheme})` : 'ESTIMASI NEGOSIASI'}
+                </div>
+                <div className="text-xl font-display font-bold text-[#0A0A0B]">{formatIDR(agreedGrandTotal)}</div>
                 <div className="text-[11px] text-[#737373] mt-0.5">
                   Tenggat: <strong className="text-[#0A0A0B]">{data.order.deadline}</strong> · Revisi{' '}
                   {data.order.revision_count}/{data.order.max_revisions}
@@ -294,8 +413,272 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
             </div>
           </div>
 
+          {/* ============================================================
+              PANEL NEGOSIASI HARGA PER ITEM (TAMPIL BILA ADA ITEM NEGO)
+             ============================================================ */}
+          {hasNegotiationItems && (
+            <div className="bg-white rounded-3xl p-6 border border-[#7C3AED]/20 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-label text-[#7C3AED] font-bold">
+                    TAHAP NEGOSIASI HARGA PER ITEM
+                  </span>
+                  <h3 className="text-lg font-display font-bold text-[#0A0A0B] flex items-center gap-2 mt-0.5">
+                    <Handshake className="w-5 h-5 text-[#7C3AED]" /> Status Negosiasi & Persetujuan Item
+                  </h3>
+                  <p className="text-xs text-[#737373] mt-0.5">
+                    Setiap hasil pengecekan pekerja (disetujui / penawaran balik) dikirim langsung ke email Anda{' '}
+                    {data.order.client_email ? <strong className="text-[#0A0A0B]">{data.order.client_email}</strong> : ''}.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => loadOrder(data.order.order_number)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F7F7F5] text-xs font-semibold text-[#52525B] hover:text-[#0A0A0B]"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Muat Ulang
+                  </button>
+                  {hasActionableItems && !allItemsAgreed && (
+                    <button
+                      type="button"
+                      disabled={negoBusy}
+                      onClick={handleAcceptAllItems}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F9D76] text-white text-xs font-bold shadow-sm hover:opacity-95 disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Setujui Semua Harga
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {lineItems.map((it, idx) => {
+                  const st = it.nego_status || 'pending_review';
+                  const activeOffer = Number(it.worker_offer ?? it.client_offer ?? it.subtotal);
+                  const isReoffering = reofferOpenIdx === idx;
+
+                  return (
+                    <div
+                      key={`${it.package_id}-${idx}`}
+                      className={`p-4 rounded-2xl border space-y-3 ${
+                        st === 'agreed'
+                          ? 'bg-[#0F9D76]/[0.05] border-[#0F9D76]/30'
+                          : st === 'approved'
+                          ? 'bg-[#7C3AED]/[0.05] border-[#7C3AED]/30'
+                          : st === 'countered'
+                          ? 'bg-amber-50/70 border-amber-300/60'
+                          : 'bg-[#F7F7F5] border-black/[0.06]'
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-[#0A0A0B]">
+                              {idx + 1}. {it.package_name} ×{it.qty}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                                st === 'agreed'
+                                  ? 'bg-[#0F9D76] text-white'
+                                  : st === 'approved'
+                                  ? 'bg-[#7C3AED] text-white'
+                                  : st === 'countered'
+                                  ? 'bg-amber-500 text-white'
+                                  : 'bg-zinc-200 text-zinc-700'
+                              }`}
+                            >
+                              {st === 'agreed'
+                                ? 'Sepakat ✓'
+                                : st === 'approved'
+                                ? 'Disetujui Pekerja — Klik Setujui'
+                                : st === 'countered'
+                                ? 'Penawaran Balik dari Pekerja'
+                                : 'Menunggu Pengecekan Pekerja'}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[11px] text-[#52525B]">
+                            <span>Katalog: {formatIDR(it.subtotal)}</span>
+                            <span>
+                              Ajuan Anda: <strong className="text-[#0A0A0B]">{formatIDR(Number(it.client_offer ?? it.subtotal))}</strong>
+                            </span>
+                            {it.worker_offer !== null && it.worker_offer !== undefined && (
+                              <span className="text-[#7C3AED] font-bold">
+                                Harga Tim ANARA: {formatIDR(Number(it.worker_offer))}
+                              </span>
+                            )}
+                          </div>
+
+                          {it.nego_note && (
+                            <p className="text-[11px] text-[#52525B] mt-1 italic">Catatan: &ldquo;{it.nego_note}&rdquo;</p>
+                          )}
+                        </div>
+
+                        <div className="text-left sm:text-right shrink-0">
+                          <div className="text-[10px] text-[#737373]">
+                            {st === 'agreed' ? 'HARGA SEPAKAT' : st === 'countered' ? 'TAWARAN PEKERJA' : 'HARGA AJUAN'}
+                          </div>
+                          <div className="text-base font-display font-bold text-[#0A0A0B]">{formatIDR(activeOffer)}</div>
+                        </div>
+                      </div>
+
+                      {/* Client Actions per Item */}
+                      {st === 'approved' && (
+                        <div className="pt-2 border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-[#0F9D76] font-semibold">
+                            Pekerja menyetujui harga ajuan Anda! Klik tombol persetujuan di samping untuk mengunci harga.
+                          </span>
+                          <button
+                            type="button"
+                            disabled={negoBusy}
+                            onClick={() => handleAcceptItem(idx)}
+                            className="px-4 py-2 rounded-xl bg-[#0F9D76] text-white text-xs font-bold shadow-sm hover:opacity-95 disabled:opacity-50"
+                          >
+                            ✓ Setujui Harga ({formatIDR(activeOffer)})
+                          </button>
+                        </div>
+                      )}
+
+                      {st === 'countered' && (
+                        <div className="pt-2 border-t border-amber-300/50 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] text-amber-900 font-semibold">
+                              Pekerja menawarkan harga <strong>{formatIDR(activeOffer)}</strong>. Anda dapat langsung menyetujuinya atau menawar ulang:
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={negoBusy}
+                                onClick={() => handleAcceptItem(idx)}
+                                className="px-4 py-2 rounded-xl bg-[#0F9D76] text-white text-xs font-bold shadow-sm hover:opacity-95 disabled:opacity-50"
+                              >
+                                ✓ Setujui {formatIDR(activeOffer)}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReofferOpenIdx(isReoffering ? null : idx);
+                                  setReofferInputs((prev) => ({ ...prev, [idx]: String(activeOffer) }));
+                                }}
+                                className="px-3.5 py-2 rounded-xl bg-white border border-black/15 text-xs font-bold text-[#0A0A0B] hover:bg-zinc-50"
+                              >
+                                {isReoffering ? 'Tutup' : 'Tawar Ulang'}
+                              </button>
+                            </div>
+                          </div>
+
+                          {isReoffering && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-white border border-black/10 text-xs">
+                              <input
+                                type="number"
+                                min={10000}
+                                step={5000}
+                                value={reofferInputs[idx] || ''}
+                                onChange={(e) => setReofferInputs((prev) => ({ ...prev, [idx]: e.target.value }))}
+                                placeholder="Nominal tawaran baru (Rp)"
+                                className="px-3 py-2 rounded-lg bg-[#F7F7F5] border border-black/10 font-mono font-bold"
+                              />
+                              <input
+                                type="text"
+                                value={reofferNotes[idx] || ''}
+                                onChange={(e) => setReofferNotes((prev) => ({ ...prev, [idx]: e.target.value }))}
+                                placeholder="Alasan / catatan (opsional)"
+                                className="px-3 py-2 rounded-lg bg-[#F7F7F5] border border-black/10"
+                              />
+                              <button
+                                type="button"
+                                disabled={negoBusy}
+                                onClick={() => handleReofferItem(idx)}
+                                className="py-2 px-4 rounded-lg bg-[#0A0A0B] text-white font-bold hover:bg-zinc-800 disabled:opacity-50"
+                              >
+                                Kirim Tawaran Ulang
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Final Checkout Step — ONLY Unlocked Once ALL Items Are AGREED & No Invoice Yet! */}
+              {allItemsAgreed && data.invoices.length === 0 && (
+                <div className="p-5 rounded-2xl bg-[#0A0A0B] text-white space-y-4 mt-2">
+                  <div>
+                    <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">
+                      SEMUA ITEM SUDAH SEPAKAT · LANJUT CHECKOUT PEMBAYARAN
+                    </span>
+                    <h4 className="text-base font-display font-bold mt-0.5">
+                      Pilih Skema Pembayaran & Terbitkan Invoice Otomatis ({formatIDR(agreedGrandTotal)})
+                    </h4>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setFinalPayOption('dp50')}
+                      className={`p-4 rounded-2xl border text-left transition space-y-1 ${
+                        finalPayOption === 'dp50'
+                          ? 'bg-white text-[#0A0A0B] border-white shadow-lg'
+                          : 'bg-white/10 text-white border-white/15 hover:bg-white/15'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">Bayar DP 50% Dulu</div>
+                      <div className="text-lg font-display font-bold text-[#7C3AED]">
+                        {formatIDR(Math.round(agreedGrandTotal * 0.5))}
+                      </div>
+                      <div className={`text-[11px] ${finalPayOption === 'dp50' ? 'text-[#737373]' : 'text-zinc-300'}`}>
+                        Sisa 50% ({formatIDR(agreedGrandTotal - Math.round(agreedGrandTotal * 0.5))}) saat pelunasan
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setFinalPayOption('full')}
+                      className={`p-4 rounded-2xl border text-left transition space-y-1 ${
+                        finalPayOption === 'full'
+                          ? 'bg-white text-[#0A0A0B] border-white shadow-lg'
+                          : 'bg-white/10 text-white border-white/15 hover:bg-white/15'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">Langsung Pelunasan 100%</div>
+                      <div className="text-lg font-display font-bold text-[#0F9D76]">{formatIDR(agreedGrandTotal)}</div>
+                      <div className={`text-[11px] ${finalPayOption === 'full' ? 'text-[#737373]' : 'text-zinc-300'}`}>
+                        1x bayar langsung beres & bebas antre
+                      </div>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={finalizingCheckout}
+                    onClick={handleFinalizeCheckout}
+                    className="w-full py-3.5 px-5 rounded-2xl bg-aura-gradient text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] disabled:opacity-60 transition"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>
+                      {finalizingCheckout
+                        ? 'Menerbitkan Invoice...'
+                        : finalPayOption === 'full'
+                        ? `Checkout & Terbitkan Invoice Lunas (${formatIDR(agreedGrandTotal)})`
+                        : `Checkout & Terbitkan Invoice DP 50% (${formatIDR(Math.round(agreedGrandTotal * 0.5))})`}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {!allItemsAgreed && data.invoices.length === 0 && (
+                <div className="p-3.5 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] text-xs text-[#52525B]">
+                  Invoice & metode pembayaran akan langsung terbuka otomatis setelah <strong>semua item di atas berstatus Sepakat ✓</strong>.
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Digital Contract & Signature Card */}
+            {/* Digital Contract & Signature Card (1-Click, NO PIN!) */}
             <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
@@ -336,7 +719,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                       ) : (
                         <div className="space-y-2.5 pt-2 border-t border-black/[0.06]">
                           <p className="text-[11px] text-[#737373]">
-                            Cukup pastikan nama Anda sesuai lalu klik tombol di bawah untuk menandatangani persetujuan kontrak secara digital (tanpa PIN / kode WA).
+                            Pastikan nama Anda sesuai lalu klik tombol di bawah untuk menandatangani persetujuan kontrak secara digital (tanpa PIN).
                           </p>
                           <input
                             type="text"
@@ -360,47 +743,68 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
               )}
             </div>
 
-            {/* Invoices & Payment Proof Upload (shown first on mobile right after checkout!) */}
+            {/* Invoices & STRICTLY EXCLUSIVE Payment Method Card */}
             <div className="order-first lg:order-none bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
-              <h3 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-[#0F9D76]" /> Tagihan & Pembayaran
-              </h3>
-
-              {/* Official QRIS Payment Card */}
-              <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] flex flex-col sm:flex-row items-center gap-4 text-xs">
-                <div className="shrink-0 flex flex-col items-center">
-                  <div className="bg-white p-1.5 rounded-xl border border-black/10 shadow-xs">
-                    <img
-                      src={OFFICIAL_QRIS_IMAGE}
-                      alt="QRIS Resmi Anara studio"
-                      className="w-28 h-auto rounded-lg"
-                    />
-                  </div>
-                  <a
-                    href={OFFICIAL_QRIS_IMAGE}
-                    download="QRIS-Anara-Studio.jpg"
-                    className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#7C3AED] hover:underline"
-                  >
-                    <Download className="w-3 h-3" /> Simpan QRIS
-                  </a>
-                </div>
-                <div className="space-y-1 text-center sm:text-left">
-                  <div className="inline-flex items-center gap-1.5 font-bold text-[#0A0A0B]">
-                    <QrCode className="w-4 h-4 text-[#7C3AED]" />
-                    <span>Pembayaran Resmi via QRIS ({OFFICIAL_QRIS_MERCHANT})</span>
-                  </div>
-                  <div className="text-[#737373]">
-                    NMID: <span className="font-mono font-bold text-[#0A0A0B]">{OFFICIAL_QRIS_NMID}</span> · Semua Bank & E-Wallet
-                  </div>
-                  <div className="text-[11px] text-[#737373]">
-                    Invoice langsung terbit otomatis. Bayar via Payment Gateway atau scan QRIS lalu klik konfirmasi di bawah — status langsung <strong>LUNAS otomatis</strong> tanpa perlu tunggu bagian keuangan!
-                  </div>
-                </div>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-[#0F9D76]" /> Tagihan & Pembayaran
+                </h3>
+                <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-[#F7F7F5] border border-black/10 text-[#7C3AED]">
+                  {isGatewayMode ? `Metode: ${activeGateway.toUpperCase()}` : 'Metode: QRIS Manual'}
+                </span>
               </div>
+
+              {/* SHOW STATIC QRIS CARD **ONLY** WHEN MODE IS MANUAL QRIS */}
+              {!isGatewayMode && (
+                <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] flex flex-col sm:flex-row items-center gap-4 text-xs">
+                  <div className="shrink-0 flex flex-col items-center">
+                    <div className="bg-white p-1.5 rounded-xl border border-black/10 shadow-xs">
+                      <img
+                        src={OFFICIAL_QRIS_IMAGE}
+                        alt="QRIS Resmi Anara studio"
+                        className="w-28 h-auto rounded-lg"
+                      />
+                    </div>
+                    <a
+                      href={OFFICIAL_QRIS_IMAGE}
+                      download="QRIS-Anara-Studio.jpg"
+                      className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#7C3AED] hover:underline"
+                    >
+                      <Download className="w-3 h-3" /> Simpan QRIS
+                    </a>
+                  </div>
+                  <div className="space-y-1 text-center sm:text-left">
+                    <div className="inline-flex items-center gap-1.5 font-bold text-[#0A0A0B]">
+                      <QrCode className="w-4 h-4 text-[#7C3AED]" />
+                      <span>Pembayaran Resmi via QRIS ({OFFICIAL_QRIS_MERCHANT})</span>
+                    </div>
+                    <div className="text-[#737373]">
+                      NMID: <span className="font-mono font-bold text-[#0A0A0B]">{OFFICIAL_QRIS_NMID}</span> · Semua Bank & E-Wallet
+                    </div>
+                    <div className="text-[11px] text-[#737373]">
+                      Scan QRIS di samping lalu klik konfirmasi di bawah — status langsung <strong>LUNAS otomatis</strong>!
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* SHOW GATEWAY BANNER **ONLY** WHEN GATEWAY MODE IS ACTIVE (MIDTRANS / TRIPAY / DUITKU) */}
+              {isGatewayMode && (
+                <div className="p-4 rounded-2xl bg-[#7C3AED]/[0.06] border border-[#7C3AED]/20 text-xs space-y-1">
+                  <div className="font-bold text-[#7C3AED] flex items-center gap-1.5">
+                    <CreditCard className="w-4 h-4" /> Pembayaran Otomatis via {activeGateway.toUpperCase()}
+                  </div>
+                  <p className="text-[11px] text-[#52525B] leading-relaxed">
+                    Klik tombol bayar pada invoice di bawah. Setelah transaksi berhasil di halaman <strong>{activeGateway.toUpperCase()}</strong>, status tagihan otomatis berubah <strong>LUNAS</strong> tanpa perlu upload bukti manual.
+                  </p>
+                </div>
+              )}
 
               {data.invoices.length === 0 ? (
                 <p className="text-xs text-[#737373]">
-                  Tagihan DP akan terbit otomatis setelah kontrak disetujui secara digital.
+                  {hasNegotiationItems && !allItemsAgreed
+                    ? 'Invoice akan terbit otomatis setelah seluruh item negosiasi di atas disepakati.'
+                    : 'Pilih skema pembayaran (DP 50% / Pelunasan 100%) pada kotak checkout di atas untuk menerbitkan invoice resmi.'}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -412,7 +816,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                             {inv.invoice_type === 'full'
                               ? 'Tagihan Bayar Penuh (100% Tanpa DP)'
                               : inv.invoice_type === 'dp'
-                              ? 'Tagihan Uang Muka (DP)'
+                              ? 'Tagihan Uang Muka (DP 50%)'
                               : 'Tagihan Pelunasan'}
                           </div>
                           <div className="font-mono text-[11px] text-[#737373]">{inv.invoice_number}</div>
@@ -424,16 +828,10 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                                 inv.status === 'paid'
                                   ? 'bg-[#0F9D76]/12 text-[#0F9D76]'
-                                  : inv.status === 'pending_verification'
-                                  ? 'bg-[#1FA2FF]/12 text-[#0077CC]'
                                   : 'bg-[#C6A15B]/15 text-[#9A7836]'
                               }`}
                             >
-                              {inv.status === 'paid'
-                                ? 'Lunas Dikonfirmasi'
-                                : inv.status === 'pending_verification'
-                                ? 'Menunggu Verifikasi'
-                                : 'Belum Dibayar'}
+                              {inv.status === 'paid' ? 'Lunas Otomatis ✓' : 'Belum Dibayar'}
                             </span>
                             <button
                               type="button"
@@ -461,96 +859,95 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                         </div>
                       </div>
 
-                      {inv.status === 'unpaid' && (
+                      {inv.status !== 'paid' && (
                         <div className="space-y-2.5 pt-2 border-t border-black/[0.06]">
-                          {/* Automatic Payment Gateway Button if enabled by Owner */}
-                          {(data.paymentInfo as PublicInfo & { gatewayProvider?: string }).gatewayProvider &&
-                            (data.paymentInfo as PublicInfo & { gatewayProvider?: string }).gatewayProvider !== 'manual' && (
+                          {/* STRICT EXCLUSIVE PAYMENT CONTROLS */}
+                          {isGatewayMode ? (
+                            <button
+                              type="button"
+                              disabled={creatingGatewayPay === inv.id}
+                              onClick={() => handleGatewayCheckout(inv.id)}
+                              className="w-full py-3 rounded-xl bg-aura-gradient text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] disabled:opacity-60 transition"
+                            >
+                              <CreditCard className="w-4 h-4" />
+                              <span>
+                                {creatingGatewayPay === inv.id
+                                  ? `Membuka Pembayaran ${activeGateway.toUpperCase()}...`
+                                  : `Bayar Sekarang via ${activeGateway.toUpperCase()} (${formatIDR(inv.amount)})`}
+                              </span>
+                            </button>
+                          ) : (
+                            <>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <input
+                                  type="text"
+                                  value={transferRef}
+                                  onChange={(e) => setTransferRef(e.target.value)}
+                                  placeholder="Aplikasi / Bank (mis. DANA / BRI QRIS)"
+                                  className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs focus:bg-white focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  value={proofNote}
+                                  onChange={(e) => setProofNote(e.target.value)}
+                                  placeholder="Catatan / jam bayar"
+                                  className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs focus:bg-white focus:outline-none"
+                                />
+                              </div>
+                              <label className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-dashed border-black/20 hover:border-[#7C3AED] cursor-pointer text-xs transition">
+                                <span className="flex items-center gap-2 text-[#52525B] truncate">
+                                  <Paperclip className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
+                                  <span className="truncate">
+                                    {proofFiles.length > 0
+                                      ? `${proofFiles.length} file dipilih (+ tambah lagi)`
+                                      : 'Upload 1 atau banyak foto / file bukti bayar QRIS (opsional)'}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 text-[10px] font-bold text-[#7C3AED]">Pilih File</span>
+                                <input
+                                  type="file"
+                                  multiple
+                                  accept="image/*,.pdf"
+                                  onChange={(e) => {
+                                    const picked = Array.from(e.target.files || []);
+                                    if (picked.length > 0) setProofFiles((prev) => [...prev, ...picked]);
+                                    e.target.value = '';
+                                  }}
+                                  className="hidden"
+                                />
+                              </label>
+                              {proofFiles.length > 0 && (
+                                <div className="p-2.5 rounded-xl bg-[#F7F7F5] border border-black/[0.06] space-y-1">
+                                  {proofFiles.map((f, idx) => (
+                                    <div key={`${f.name}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
+                                      <span className="truncate text-[#0A0A0B]">{f.name}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setProofFiles((prev) => prev.filter((_, i) => i !== idx))}
+                                        className="text-rose-600 font-bold shrink-0"
+                                      >
+                                        Hapus
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                               <button
-                                type="button"
-                                disabled={creatingGatewayPay === inv.id}
-                                onClick={() => handleGatewayCheckout(inv.id)}
-                                className="w-full py-3 rounded-xl bg-aura-gradient text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] disabled:opacity-60 transition"
+                                onClick={() => handleUploadProof(inv.id)}
+                                disabled={uploadingProof}
+                                className="w-full py-2.5 rounded-xl bg-[#0F9D76] text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-95 active:scale-[0.98] transition shadow-sm"
                               >
-                                <CreditCard className="w-4 h-4" />
+                                <Upload className="w-3.5 h-3.5" />
                                 <span>
-                                  {creatingGatewayPay === inv.id
-                                    ? 'Menyiapkan Pembayaran Otomatis...'
-                                    : `Bayar Otomatis Sekarang (Verifikasi Instan · ${(
-                                        data.paymentInfo as PublicInfo & { gatewayProvider?: string }
-                                      ).gatewayProvider?.toUpperCase()})`}
+                                  {uploadingProof
+                                    ? 'Memproses Pembayaran Otomatis...'
+                                    : proofFiles.length > 1
+                                    ? `Konfirmasi Bayar + ${proofFiles.length} Bukti (Otomatis Lunas)`
+                                    : 'Konfirmasi Sudah Bayar QRIS (Otomatis Lunas)'}
                                 </span>
                               </button>
-                            )}
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              value={transferRef}
-                              onChange={(e) => setTransferRef(e.target.value)}
-                              placeholder="Aplikasi / Bank (mis. DANA / BRI QRIS)"
-                              className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs focus:bg-white focus:outline-none"
-                            />
-                            <input
-                              type="text"
-                              value={proofNote}
-                              onChange={(e) => setProofNote(e.target.value)}
-                              placeholder="Catatan / jam bayar"
-                              className="px-3 py-2 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs focus:bg-white focus:outline-none"
-                            />
-                          </div>
-                          <label className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-dashed border-black/20 hover:border-[#7C3AED] cursor-pointer text-xs transition">
-                            <span className="flex items-center gap-2 text-[#52525B] truncate">
-                              <Paperclip className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
-                              <span className="truncate">
-                                {proofFiles.length > 0
-                                  ? `${proofFiles.length} file dipilih (+ tambah lagi)`
-                                  : 'Upload 1 atau banyak foto / file bukti bayar QRIS'}
-                              </span>
-                            </span>
-                            <span className="shrink-0 text-[10px] font-bold text-[#7C3AED]">Pilih File</span>
-                            <input
-                              type="file"
-                              multiple
-                              accept="image/*,.pdf"
-                              onChange={(e) => {
-                                const picked = Array.from(e.target.files || []);
-                                if (picked.length > 0) setProofFiles((prev) => [...prev, ...picked]);
-                                e.target.value = '';
-                              }}
-                              className="hidden"
-                            />
-                          </label>
-                          {proofFiles.length > 0 && (
-                            <div className="p-2.5 rounded-xl bg-[#F7F7F5] border border-black/[0.06] space-y-1">
-                              {proofFiles.map((f, idx) => (
-                                <div key={`${f.name}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
-                                  <span className="truncate text-[#0A0A0B]">{f.name}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setProofFiles((prev) => prev.filter((_, i) => i !== idx))}
-                                    className="text-rose-600 font-bold shrink-0"
-                                  >
-                                    Hapus
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
+                            </>
                           )}
-                          <button
-                            onClick={() => handleUploadProof(inv.id)}
-                            disabled={uploadingProof}
-                            className="w-full py-2.5 rounded-xl bg-[#0F9D76] text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-95 active:scale-[0.98] transition shadow-sm"
-                          >
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>
-                              {uploadingProof
-                                ? 'Memproses Pembayaran Otomatis...'
-                                : proofFiles.length > 1
-                                ? `Konfirmasi Bayar + ${proofFiles.length} Bukti (Otomatis Lunas)`
-                                : 'Konfirmasi Sudah Bayar QRIS (Otomatis Lunas)'}
-                            </span>
-                          </button>
                         </div>
                       )}
                     </div>
@@ -607,7 +1004,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                           onClick={(e) => {
                             if (!f.file_url || f.file_url.startsWith('#')) {
                               e.preventDefault();
-                              setActionMsg(`File "${f.file_name}" berstatus TERBUKA (data contoh) dan siap diunduh.`);
+                              setActionMsg(`File "${f.file_name}" berstatus TERBUKA dan siap diunduh.`);
                             }
                           }}
                           className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#0F9D76] text-white text-[11px] font-semibold hover:opacity-90 transition"

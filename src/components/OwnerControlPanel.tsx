@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   CreditCard,
   Copy,
+  Mail,
+  Send,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { AuthUser, PackageItem } from '../lib/types';
@@ -56,6 +58,14 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
   const [pgMerchantCode, setPgMerchantCode] = useState(settings.pg_merchant_code || '');
   const [pgApiKey, setPgApiKey] = useState(settings.pg_api_key || '');
   const [pgPrivateKey, setPgPrivateKey] = useState(settings.pg_private_key || '');
+
+  // Customer Email Notification config state (Brevo / Resend free tiers)
+  const [emailProvider, setEmailProvider] = useState(settings.email_provider || 'none');
+  const [emailFrom, setEmailFrom] = useState(settings.email_from || '');
+  const [emailFromName, setEmailFromName] = useState(settings.email_from_name || 'ANARA Beyond Value');
+  const [emailApiKey, setEmailApiKey] = useState(settings.email_api_key || '');
+  const [testEmailTo, setTestEmailTo] = useState('');
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
   // Users state (Owner only)
   const [users, setUsers] = useState<UserAccountRow[]>([]);
@@ -135,6 +145,10 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
     setPgMerchantCode(settings.pg_merchant_code || '');
     setPgApiKey(settings.pg_api_key || '');
     setPgPrivateKey(settings.pg_private_key || '');
+    setEmailProvider(settings.email_provider || 'none');
+    setEmailFrom(settings.email_from || '');
+    setEmailFromName(settings.email_from_name || 'ANARA Beyond Value');
+    setEmailApiKey(settings.email_api_key || '');
   }, [settings]);
 
   useEffect(() => {
@@ -192,7 +206,7 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
               }`}
             >
               <CreditCard className="w-4 h-4" />
-              <span>Payment Gateway</span>
+              <span>Payment & Email</span>
             </button>
             <button
               onClick={() => setSubTab('packages')}
@@ -869,6 +883,128 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
               <span>Simpan Konfigurasi Payment Gateway</span>
             </button>
           </form>
+
+          {/* Customer Email Notifications Setup (Brevo / Resend Free Tier) */}
+          <div className="pt-6 border-t border-black/[0.08] space-y-4">
+            <div>
+              <span className="text-[10px] font-label text-[#0F9D76] font-bold">
+                NOTIFIKASI EMAIL PELANGGAN OTOMATIS (GRATIS)
+              </span>
+              <h3 className="text-base font-display font-bold text-[#0A0A0B] mt-0.5 flex items-center gap-2">
+                <Mail className="w-4 h-4 text-[#0F9D76]" /> Email Negosiasi & Tombol Persetujuan Pelanggan
+              </h3>
+              <p className="text-xs text-[#737373] mt-1 leading-relaxed">
+                Setiap kali pekerja <strong>menyetujui</strong> atau memberikan <strong>penawaran balik</strong> negosiasi harga, sistem otomatis mengirim email resmi ke pelanggan lengkap dengan tombol menuju halaman persetujuan. Rekomendasi gratis: <strong>Brevo (300 email/hari gratis, bisa pakai Gmail!)</strong> atau <strong>Resend (3.000 email/bln gratis)</strong>.
+              </p>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await api.updateSettings({
+                    email_provider: emailProvider,
+                    email_from: emailFrom.trim(),
+                    email_from_name: emailFromName.trim() || 'ANARA Beyond Value',
+                    email_api_key: emailApiKey.trim(),
+                  });
+                  onNotify('ok', 'Konfigurasi Email Notifikasi Pelanggan berhasil disimpan!');
+                  await onRefresh();
+                } catch (err) {
+                  onNotify('err', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan email.');
+                }
+              }}
+              className="p-5 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] space-y-3.5 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1">Layanan Email (Gratis)</label>
+                  <select
+                    value={emailProvider}
+                    onChange={(e) => setEmailProvider(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10 font-semibold"
+                  >
+                    <option value="none">Nonaktif (Catat di Log saja)</option>
+                    <option value="brevo">Brevo (Gratis 300/hari · Bisa Gmail)</option>
+                    <option value="resend">Resend (Gratis 3.000/bln)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Email Pengirim *</label>
+                  <input
+                    type="email"
+                    value={emailFrom}
+                    onChange={(e) => setEmailFrom(e.target.value)}
+                    placeholder="mis. anara.studio@gmail.com"
+                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Nama Pengirim</label>
+                  <input
+                    type="text"
+                    value={emailFromName}
+                    onChange={(e) => setEmailFromName(e.target.value)}
+                    placeholder="ANARA Beyond Value"
+                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10"
+                  />
+                </div>
+              </div>
+
+              {emailProvider !== 'none' && (
+                <div>
+                  <label className="block font-semibold mb-1">API Key {emailProvider.toUpperCase()} *</label>
+                  <input
+                    type="password"
+                    required
+                    value={emailApiKey}
+                    onChange={(e) => setEmailApiKey(e.target.value)}
+                    placeholder={emailProvider === 'brevo' ? 'xkeysib-...' : 're_...'}
+                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10 font-mono"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#0A0A0B] text-white font-semibold inline-flex items-center gap-1.5 hover:bg-zinc-800 transition"
+                >
+                  <Save className="w-3.5 h-3.5" /> Simpan Pengaturan Email
+                </button>
+
+                {emailProvider !== 'none' && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="email"
+                      value={testEmailTo}
+                      onChange={(e) => setTestEmailTo(e.target.value)}
+                      placeholder="Email tujuan tes..."
+                      className="px-3 py-2 rounded-xl bg-white border border-black/10 text-xs w-44"
+                    />
+                    <button
+                      type="button"
+                      disabled={sendingTestEmail || !testEmailTo.includes('@')}
+                      onClick={async () => {
+                        setSendingTestEmail(true);
+                        try {
+                          const r = await api.sendTestEmail(testEmailTo.trim());
+                          onNotify('ok', r.message);
+                        } catch (err) {
+                          onNotify('err', err instanceof Error ? err.message : 'Gagal kirim email tes.');
+                        } finally {
+                          setSendingTestEmail(false);
+                        }
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#0F9D76] text-white font-bold inline-flex items-center gap-1 disabled:opacity-40"
+                    >
+                      <Send className="w-3.5 h-3.5" /> {sendingTestEmail ? 'Mengirim...' : 'Tes Email'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

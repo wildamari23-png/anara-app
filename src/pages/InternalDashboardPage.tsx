@@ -31,6 +31,7 @@ import {
   Pencil,
   Trash2,
   AlertTriangle,
+  Handshake,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { prepareFileForUpload } from '../lib/fileUpload';
@@ -43,6 +44,7 @@ import {
   FinanceSplit,
   MediaCalendarItem,
   NotificationLog,
+  OrderLineItem,
   OrderRecord,
   OrderStatus,
   PackageItem,
@@ -86,6 +88,12 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const [editingOrder, setEditingOrder] = useState<OrderRecord | null>(null);
   const [deletingOrder, setDeletingOrder] = useState<OrderRecord | null>(null);
   const [deletingLoading, setDeletingLoading] = useState(false);
+
+  // Per-item negotiation review state (worker / owner / partner)
+  const [negoCounterValues, setNegoCounterValues] = useState<Record<string, string>>({});
+  const [negoCounterNotes, setNegoCounterNotes] = useState<Record<string, string>>({});
+  const [negoCounterOpenKey, setNegoCounterOpenKey] = useState<string | null>(null);
+  const [negoBusyKey, setNegoBusyKey] = useState<string | null>(null);
   const [contractsData, setContractsData] = useState<Awaited<ReturnType<typeof api.getContracts>> | null>(null);
   const [previewContract, setPreviewContract] = useState<ContractItem | null>(null);
   const [invoicesData, setInvoicesData] = useState<Awaited<ReturnType<typeof api.getInvoices>> | null>(null);
@@ -117,7 +125,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
 
   // Form states
-  const [tplCode, setTplCode] = useState<'01' | '02' | '03' | '04' | '05' | '06' | '07'>('04');
+  const [tplCode, setTplCode] = useState<'01' | '02' | '03' | '04' | '05' | '06' | '07' | '08'>('04');
   const [tplOrderId, setTplOrderId] = useState('');
   const [tplWorkerId, setTplWorkerId] = useState('');
 
@@ -233,7 +241,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
     { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard className="w-4 h-4" />, show: true },
     { id: 'kanban', label: 'Papan Order', icon: <Kanban className="w-4 h-4" />, show: true },
     { id: 'invoices', label: 'Invoice', icon: <ReceiptText className="w-4 h-4" />, show: isExecutive },
-    { id: 'contracts', label: '7 Kontrak', icon: <FileSignature className="w-4 h-4" />, show: isExecutive },
+    { id: 'contracts', label: '8 Kontrak', icon: <FileSignature className="w-4 h-4" />, show: isExecutive },
     { id: 'finance', label: 'Keuangan', icon: <Wallet className="w-4 h-4" />, show: isExecutive },
     { id: 'automation', label: 'Automasi & Medsos', icon: <Zap className="w-4 h-4" />, show: isExecutive || user.role === 'social_admin' },
     { id: 'settings', label: user.role === 'owner' ? 'Setup & User' : 'Akun & Audit', icon: <Settings className="w-4 h-4" />, show: true },
@@ -807,6 +815,191 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                   {selectedOrder.brief}
                 </p>
 
+                {/* Per-Item Negotiation Review Panel (Owner / Partner / Worker) */}
+                {user.role !== 'social_admin' &&
+                  !(Number(selectedOrder.is_fully_paid) === 1 && selectedOrder.status === 'selesai') &&
+                  (() => {
+                    let parsedItems: OrderLineItem[] = [];
+                    try {
+                      parsedItems = JSON.parse(selectedOrder.items_json || '[]');
+                    } catch {
+                      parsedItems = [];
+                    }
+                    if (!Array.isArray(parsedItems) || !parsedItems.some((it) => Boolean(it.nego_status))) return null;
+
+                    return (
+                      <div className="p-4 rounded-2xl bg-[#7C3AED]/[0.06] border border-[#7C3AED]/25 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-[#7C3AED] flex items-center gap-1.5">
+                            <Handshake className="w-3.5 h-3.5" /> Review Negosiasi Harga per Item
+                          </span>
+                          <span className="text-[10px] text-[#737373] truncate max-w-[170px]">
+                            {selectedOrder.client_email || 'Tanpa email'}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          {parsedItems.map((it, idx) => {
+                            const key = `${selectedOrder.id}-${idx}`;
+                            const st = it.nego_status || 'pending_review';
+                            const clientOffer = Number(it.client_offer ?? it.subtotal);
+                            const showCounter = negoCounterOpenKey === key;
+
+                            return (
+                              <div key={key} className="p-3 rounded-xl bg-white border border-black/[0.07] space-y-2 text-xs">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <p className="font-bold text-[#0A0A0B]">
+                                      {idx + 1}. {it.package_name} ×{it.qty}
+                                    </p>
+                                    <p className="text-[10px] text-[#737373]">
+                                      Katalog: {formatIDR(it.subtotal)} · Ajuan Klien:{' '}
+                                      <strong className="text-[#7C3AED]">{formatIDR(clientOffer)}</strong>
+                                    </p>
+                                    {it.worker_offer !== null && it.worker_offer !== undefined && (
+                                      <p className="text-[10px] text-[#0F9D76] font-semibold">
+                                        Harga Tim: {formatIDR(Number(it.worker_offer))}
+                                      </p>
+                                    )}
+                                    {it.nego_note && (
+                                      <p className="text-[10px] text-[#52525B] italic mt-0.5">&ldquo;{it.nego_note}&rdquo;</p>
+                                    )}
+                                  </div>
+                                  <span
+                                    className={`text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                                      st === 'agreed'
+                                        ? 'bg-[#0F9D76] text-white'
+                                        : st === 'approved'
+                                        ? 'bg-[#7C3AED] text-white'
+                                        : st === 'countered'
+                                        ? 'bg-amber-500 text-white'
+                                        : 'bg-zinc-200 text-zinc-700'
+                                    }`}
+                                  >
+                                    {st === 'agreed'
+                                      ? 'Sepakat ✓'
+                                      : st === 'approved'
+                                      ? 'Disetujui'
+                                      : st === 'countered'
+                                      ? 'Counter'
+                                      : 'Menunggu'}
+                                  </span>
+                                </div>
+
+                                {st !== 'agreed' && (
+                                  <div className="space-y-2 pt-1.5 border-t border-black/[0.05]">
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={negoBusyKey === key}
+                                        onClick={async () => {
+                                          setNegoBusyKey(key);
+                                          try {
+                                            const res = await api.negotiateOrderItem(selectedOrder.id, {
+                                              item_index: idx,
+                                              action: 'approve',
+                                            });
+                                            notify(
+                                              'ok',
+                                              res.emailResult?.sent
+                                                ? `Ajuan disetujui & email notifikasi terkirim ke ${selectedOrder.client_email}!`
+                                                : `Ajuan disetujui! (Aktifkan Brevo/Resend di Setup → Payment & Email agar masuk inbox email klien.)`
+                                            );
+                                            await refreshAll();
+                                          } catch (err) {
+                                            notify('err', err instanceof Error ? err.message : 'Gagal menyetujui ajuan.');
+                                          } finally {
+                                            setNegoBusyKey(null);
+                                          }
+                                        }}
+                                        className="py-1.5 px-2.5 rounded-lg bg-[#0F9D76] text-white text-[11px] font-bold hover:opacity-95 disabled:opacity-50"
+                                      >
+                                        ✓ Setujui ({formatIDR(clientOffer)})
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setNegoCounterOpenKey(showCounter ? null : key);
+                                          setNegoCounterValues((prev) => ({
+                                            ...prev,
+                                            [key]: prev[key] || String(it.subtotal),
+                                          }));
+                                        }}
+                                        className="py-1.5 px-2.5 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-bold hover:bg-amber-200"
+                                      >
+                                        {showCounter ? 'Batal' : 'Tolak & Beri Harga'}
+                                      </button>
+                                    </div>
+
+                                    {showCounter && (
+                                      <div className="space-y-1.5 p-2.5 rounded-lg bg-[#F7F7F5] border border-black/10">
+                                        <input
+                                          type="number"
+                                          min={10000}
+                                          step={5000}
+                                          value={negoCounterValues[key] || ''}
+                                          onChange={(e) =>
+                                            setNegoCounterValues((prev) => ({ ...prev, [key]: e.target.value }))
+                                          }
+                                          placeholder="Nominal harga bisa dinego (Rp)"
+                                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-black/10 font-mono font-bold text-xs"
+                                        />
+                                        <input
+                                          type="text"
+                                          value={negoCounterNotes[key] || ''}
+                                          onChange={(e) =>
+                                            setNegoCounterNotes((prev) => ({ ...prev, [key]: e.target.value }))
+                                          }
+                                          placeholder="Alasan / catatan untuk klien (opsional)"
+                                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-black/10 text-xs"
+                                        />
+                                        <button
+                                          type="button"
+                                          disabled={negoBusyKey === key}
+                                          onClick={async () => {
+                                            const offerVal = Math.round(Number(negoCounterValues[key] || 0));
+                                            if (!offerVal || offerVal <= 0) {
+                                              notify('err', 'Masukkan nominal penawaran balik yang valid.');
+                                              return;
+                                            }
+                                            setNegoBusyKey(key);
+                                            try {
+                                              const res = await api.negotiateOrderItem(selectedOrder.id, {
+                                                item_index: idx,
+                                                action: 'counter',
+                                                worker_offer: offerVal,
+                                                worker_note: negoCounterNotes[key] || undefined,
+                                              });
+                                              setNegoCounterOpenKey(null);
+                                              notify(
+                                                'ok',
+                                                res.emailResult?.sent
+                                                  ? `Penawaran balik ${formatIDR(offerVal)} terkirim ke email ${selectedOrder.client_email}!`
+                                                  : `Penawaran balik ${formatIDR(offerVal)} tersimpan & tampil di halaman klien!`
+                                              );
+                                              await refreshAll();
+                                            } catch (err) {
+                                              notify('err', err instanceof Error ? err.message : 'Gagal kirim harga balik.');
+                                            } finally {
+                                              setNegoBusyKey(null);
+                                            }
+                                          }}
+                                          className="w-full py-1.5 rounded-lg bg-[#0A0A0B] text-white text-[11px] font-bold hover:bg-zinc-800 disabled:opacity-50"
+                                        >
+                                          Kirim Harga Balik & Email Klien
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                 {/* Status Mover */}
                 {user.role !== 'social_admin' && (
                   <div>
@@ -1344,7 +1537,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
           {/* Generator Form */}
           <div className="lg:col-span-5 bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4 h-fit">
             <div>
-              <span className="text-[10px] font-label text-[#7C3AED] font-bold">7 TEMPLAT RESMI ANARA</span>
+              <span className="text-[10px] font-label text-[#7C3AED] font-bold">8 TEMPLAT RESMI ANARA</span>
               <h2 className="text-lg font-display font-bold text-[#0A0A0B] mt-0.5">Terbitkan Kontrak Otomatis</h2>
               <p className="text-xs text-[#737373] mt-1">
                 Isian yang diketahui terisi otomatis; kolom kosong ditandai <code>[BELUM DIISI]</code> dan tidak
@@ -1395,15 +1588,19 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
               </div>
             )}
 
-            {tplCode === '02' && settingsData && (
+            {(tplCode === '02' || tplCode === '08') && settingsData && (
               <div>
-                <label className="block text-xs font-semibold mb-1.5">Pilih Pekerja / Admin Medsos</label>
+                <label className="block text-xs font-semibold mb-1.5">
+                  {tplCode === '08'
+                    ? 'Pilih Kandidat / Admin Medsos & WA (Opsional — bisa dikosongkan untuk draf siap cetak)'
+                    : 'Pilih Pekerja / Admin Medsos'}
+                </label>
                 <select
                   value={tplWorkerId}
                   onChange={(e) => setTplWorkerId(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs"
                 >
-                  <option value="">— Pilih pekerja —</option>
+                  <option value="">— Draf kosong / pilih pekerja —</option>
                   {settingsData.workers.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name} ({w.role_type})

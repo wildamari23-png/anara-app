@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -6,19 +6,18 @@ import {
   Plus,
   Minus,
   Trash2,
-  CheckCircle2,
   Calendar,
   User,
   Phone,
+  Mail,
   FileText,
   Tag,
   Lock,
-  MessageCircle,
-  ArrowRight,
   Sparkles,
+  Handshake,
 } from 'lucide-react';
-import { OrderRecord, PackageItem } from '../lib/types';
-import { OFFICIAL_WA_DISPLAY, UNIT_META, buildWhatsAppLink, formatIDR } from '../lib/format';
+import { PackageItem } from '../lib/types';
+import { UNIT_META, formatIDR } from '../lib/format';
 import { api } from '../lib/api';
 
 export interface CartItem {
@@ -52,6 +51,10 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
   const [deadline, setDeadline] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
   const [referralBy, setReferralBy] = useState('');
 
+  // Per-item negotiation offer price (defaults to catalog subtotal = pkg.price_min * qty)
+  const [itemOffers, setItemOffers] = useState<Record<string, string>>({});
+  const [itemNotes, setItemNotes] = useState<Record<string, string>>({});
+
   // Conditional unit fields
   const [eduTrack, setEduTrack] = useState<'reguler' | 'rpl'>('reguler');
   const [eduCampus, setEduCampus] = useState('');
@@ -59,47 +62,62 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
   const [techDomain, setTechDomain] = useState('');
   const [includeSourceCode, setIncludeSourceCode] = useState(false);
 
-  const [paymentOption, setPaymentOption] = useState<'dp50' | 'full'>('full');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{
-    order: OrderRecord;
-    contract: { id: string; contract_number: string };
-    itemSummary: string;
-  } | null>(null);
+
+  // Sync default offers whenever cart items or quantities change
+  useEffect(() => {
+    setItemOffers((prev) => {
+      const next: Record<string, string> = {};
+      for (const { pkg, qty } of items) {
+        const defaultSub = pkg.price_min * qty;
+        next[pkg.id] = prev[pkg.id] !== undefined ? prev[pkg.id] : String(defaultSub);
+      }
+      return next;
+    });
+  }, [items]);
 
   const hasEdukasi = items.some((i) => i.pkg.unit === 'edukasi');
   const hasTech = items.some((i) => i.pkg.unit === 'tech');
   const totalQty = items.reduce((s, i) => s + i.qty, 0);
-  const grandTotal = items.reduce((s, i) => s + i.pkg.price_min * i.qty, 0);
-  const hasRangePkg = items.some((i) => i.pkg.price_type === 'range');
-  const estDp = Math.round(grandTotal * 0.5);
-  const payNowAmount = paymentOption === 'full' ? grandTotal : estDp;
+  const catalogTotal = items.reduce((s, i) => s + i.pkg.price_min * i.qty, 0);
+  const offerTotal = items.reduce((s, i) => {
+    const raw = Number(itemOffers[i.pkg.id]);
+    const val = raw > 0 ? Math.round(raw) : i.pkg.price_min * i.qty;
+    return s + val;
+  }, 0);
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
+    if (!clientEmail.trim() || !clientEmail.includes('@')) {
+      setError('Email aktif wajib diisi untuk menerima notifikasi negosiasi & persetujuan.');
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
-      const payloadItems = items.map((i) => ({
-        package_id: i.pkg.id,
-        package_name: i.pkg.name,
-        unit: i.pkg.unit,
-        qty: i.qty,
-        unit_price: i.pkg.price_min,
-        subtotal: i.pkg.price_min * i.qty,
-      }));
-      const summaryText = items.map((i) => `- ${i.pkg.name} x${i.qty} (${formatIDR(i.pkg.price_min * i.qty)})`).join('\n');
+      const payloadItems = items.map((i) => {
+        const sub = i.pkg.price_min * i.qty;
+        const offerVal = Number(itemOffers[i.pkg.id]);
+        return {
+          package_id: i.pkg.id,
+          package_name: i.pkg.name,
+          unit: i.pkg.unit,
+          qty: i.qty,
+          unit_price: i.pkg.price_min,
+          subtotal: sub,
+          client_offer: offerVal > 0 ? Math.round(offerVal) : sub,
+          nego_note: (itemNotes[i.pkg.id] || '').trim() || null,
+        };
+      });
 
       const res = await api.createOrder({
         client_name: clientName.trim(),
         client_whatsapp: clientWhatsapp.trim(),
-        client_email: clientEmail.trim() || null,
+        client_email: clientEmail.trim(),
         package_id: items[0].pkg.id,
         items: payloadItems,
-        payment_option: paymentOption,
-        dp_scheme: paymentOption === 'full' ? '100/0' : '50/50',
         brief: brief.trim(),
         deadline,
         referral_by: referralBy.trim() || null,
@@ -112,18 +130,13 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
       onClearCart();
       onClose();
-      // Langsung arahkan pelanggan ke halaman Pembayaran (Invoice langsung terbit & Tanda Tangan 1-Klik)
+      // Langsung arahkan pelanggan ke halaman Proses Negosiasi & Persetujuan Order
       onGoTrack(res.order.order_number);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyelesaikan checkout pesanan.');
+      setError(err instanceof Error ? err.message : 'Gagal mengirim pengajuan pesanan & negosiasi.');
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleClose = () => {
-    if (result) setResult(null);
-    onClose();
   };
 
   return (
@@ -134,7 +147,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={handleClose}
+            onClick={onClose}
             className="absolute inset-0 bg-black/55 backdrop-blur-sm"
           />
 
@@ -153,87 +166,31 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                 </div>
                 <div>
                   <h2 className="text-base font-display font-bold text-[#0A0A0B]">
-                    {result ? 'Checkout Berhasil!' : `Keranjang Pesanan (${totalQty})`}
+                    Keranjang & Negosiasi Harga ({totalQty})
                   </h2>
                   <p className="text-[11px] text-[#737373]">
-                    {result ? 'Pesanan & kontrak resmi telah diterbitkan' : 'Pesan satu atau beberapa layanan sekaligus'}
+                    Ajukan harga nego per item · Notifikasi dikirim otomatis ke email Anda
                   </p>
                 </div>
               </div>
-              <button onClick={handleClose} className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200 transition">
+              <button onClick={onClose} className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200 transition">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto p-6 pb-safe space-y-5">
-              {result ? (
-                <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="space-y-5">
-                  <div className="p-5 rounded-2xl bg-[#0F9D76]/[0.08] border border-[#0F9D76]/25 text-center">
-                    <div className="w-12 h-12 rounded-2xl bg-[#0F9D76] text-white flex items-center justify-center mx-auto mb-3 shadow-lg shadow-[#0F9D76]/25">
-                      <CheckCircle2 className="w-6 h-6" />
-                    </div>
-                    <p className="text-[10px] font-label text-[#0F9D76] font-bold">NOMOR PESANAN RESMI</p>
-                    <p className="text-2xl font-display font-bold text-[#0A0A0B] mt-0.5">{result.order.order_number}</p>
-                    <p className="text-xs text-[#737373] mt-1.5">
-                      Penanggung jawab: <strong className="text-[#0A0A0B]">{result.order.assignee_name}</strong>
-                    </p>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] space-y-2 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-[#737373]">Nomor Kontrak</span>
-                      <span className="font-mono font-bold text-[#0A0A0B]">{result.contract.contract_number}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#737373]">Total Estimasi</span>
-                      <span className="font-bold text-[#0A0A0B]">{formatIDR(result.order.final_amount)}</span>
-                    </div>
-                    <div className="pt-2 border-t border-black/[0.06] whitespace-pre-line text-[11px] text-[#52525B]">
-                      {result.itemSummary}
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-[#737373] leading-relaxed">
-                    Kirim konfirmasi ke WhatsApp Resmi <strong>{OFFICIAL_WA_DISPLAY}</strong> untuk menerima kode persetujuan kontrak digital & arahan pengerjaan.
-                  </p>
-
-                  <div className="space-y-2.5">
-                    <a
-                      href={buildWhatsAppLink(
-                        `Halo ANARA (${OFFICIAL_WA_DISPLAY}), saya ${result.order.client_name} baru saja menyelesaikan checkout pesanan.\n\nNo. Order: *${result.order.order_number}*\nNo. Kontrak: *${result.contract.contract_number}*\nDaftar Pesanan:\n${result.itemSummary}\nTotal: *${formatIDR(result.order.final_amount)}*\n\nMohon kode verifikasi kontrak & arahan selanjutnya. Terima kasih!`
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full py-3.5 px-4 rounded-2xl bg-[#0F9D76] text-white text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 transition"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      <span>Konfirmasi ke WA Resmi ({OFFICIAL_WA_DISPLAY})</span>
-                    </a>
-                    <button
-                      onClick={() => {
-                        const num = result.order.order_number;
-                        handleClose();
-                        onGoTrack(num);
-                      }}
-                      className="w-full py-3.5 px-4 rounded-2xl bg-[#0A0A0B] text-white text-sm font-semibold flex items-center justify-center gap-2 hover:bg-zinc-800 transition"
-                    >
-                      <span>Buka Halaman Lacak Order</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </motion.div>
-              ) : items.length === 0 ? (
+              {items.length === 0 ? (
                 <div className="py-16 text-center space-y-3">
                   <div className="w-16 h-16 rounded-3xl bg-[#F7F7F5] text-[#737373] flex items-center justify-center mx-auto">
                     <ShoppingBag className="w-7 h-7" />
                   </div>
                   <p className="text-sm font-bold text-[#0A0A0B]">Keranjang masih kosong</p>
                   <p className="text-xs text-[#737373] max-w-xs mx-auto">
-                    Tambahkan satu atau beberapa layanan dari katalog ANARA Studio, Edukasi, atau Tech untuk mulai checkout.
+                    Tambahkan satu atau beberapa layanan dari katalog ANARA Studio, Edukasi, atau Tech untuk mulai negosiasi & checkout.
                   </p>
                   <button
-                    onClick={handleClose}
+                    onClick={onClose}
                     className="px-5 py-2.5 rounded-2xl bg-[#0A0A0B] text-white text-xs font-semibold"
                   >
                     Pilih Paket Layanan
@@ -241,124 +198,133 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                 </div>
               ) : (
                 <form onSubmit={handleCheckout} className="space-y-5">
-                  {/* Cart Item List */}
-                  <div className="space-y-2.5">
+                  {/* 3-Step Negotiation Flow Notice */}
+                  <div className="p-3.5 rounded-2xl bg-[#7C3AED]/[0.07] border border-[#7C3AED]/20 text-[11px] text-[#0A0A0B] flex items-start gap-2.5 leading-relaxed">
+                    <Handshake className="w-4 h-4 text-[#7C3AED] shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-[#7C3AED]">Alur Negosiasi Harga per Item:</strong> Anda bebas mengajukan harga nego pada tiap item di bawah. Tim pelaksana akan mengecek & mengirim <strong>notifikasi ke Email Anda</strong> (disetujui atau harga balasan). Setelah <strong>semua item sepakat</strong>, Anda langsung memilih DP 50% / Pelunasan 100% & bayar!
+                    </div>
+                  </div>
+
+                  {/* Cart Item List with Per-Item Negotiation Input */}
+                  <div className="space-y-3">
                     {items.map(({ pkg, qty }) => {
                       const meta = UNIT_META[pkg.unit];
+                      const catalogSub = pkg.price_min * qty;
+                      const currentOffer = Number(itemOffers[pkg.id] || catalogSub);
+                      const isNegotiated = currentOffer > 0 && currentOffer !== catalogSub;
+
                       return (
                         <div
                           key={pkg.id}
-                          className="p-3.5 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] flex items-center justify-between gap-3"
+                          className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] space-y-3"
                         >
-                          <div className="min-w-0 flex-1">
-                            <span
-                              className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full"
-                              style={{ backgroundColor: `${meta.color}16`, color: meta.color }}
-                            >
-                              {meta.short}
-                            </span>
-                            <p className="text-xs font-bold text-[#0A0A0B] mt-1 truncate">{pkg.name}</p>
-                            <p className="text-xs font-display font-bold text-[#7C3AED] mt-0.5">
-                              {formatIDR(pkg.price_min * qty)}
-                            </p>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <span
+                                className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full"
+                                style={{ backgroundColor: `${meta.color}16`, color: meta.color }}
+                              >
+                                {meta.short}
+                              </span>
+                              <p className="text-xs font-bold text-[#0A0A0B] mt-1">{pkg.name}</p>
+                              <p className="text-[11px] text-[#737373] mt-0.5">
+                                Harga Katalog: <strong className="text-[#0A0A0B]">{formatIDR(catalogSub)}</strong>
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateQty(pkg.id, -1);
+                                  if (qty > 1) {
+                                    setItemOffers((prev) => ({ ...prev, [pkg.id]: String(pkg.price_min * (qty - 1)) }));
+                                  }
+                                }}
+                                className="w-7 h-7 rounded-lg bg-white border border-black/10 flex items-center justify-center hover:bg-zinc-100"
+                                aria-label="Kurangi"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="w-6 text-center text-xs font-bold">{qty}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateQty(pkg.id, 1);
+                                  setItemOffers((prev) => ({ ...prev, [pkg.id]: String(pkg.price_min * (qty + 1)) }));
+                                }}
+                                className="w-7 h-7 rounded-lg bg-white border border-black/10 flex items-center justify-center hover:bg-zinc-100"
+                                aria-label="Tambah"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onRemove(pkg.id)}
+                                className="p-1.5 text-zinc-400 hover:text-rose-600 transition ml-1"
+                                aria-label="Hapus item"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => onUpdateQty(pkg.id, -1)}
-                              className="w-7 h-7 rounded-lg bg-white border border-black/10 flex items-center justify-center hover:bg-zinc-100"
-                              aria-label="Kurangi"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <span className="w-6 text-center text-xs font-bold">{qty}</span>
-                            <button
-                              type="button"
-                              onClick={() => onUpdateQty(pkg.id, 1)}
-                              className="w-7 h-7 rounded-lg bg-white border border-black/10 flex items-center justify-center hover:bg-zinc-100"
-                              aria-label="Tambah"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onRemove(pkg.id)}
-                              className="p-1.5 text-zinc-400 hover:text-rose-600 transition ml-1"
-                              aria-label="Hapus item"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                          {/* Per-Item Offer Input */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-black/[0.06] text-xs">
+                            <div>
+                              <label className="block text-[10px] font-bold text-[#7C3AED] mb-1">
+                                Ajuan Harga Nego Item Ini (Rp)
+                              </label>
+                              <input
+                                type="number"
+                                min={10000}
+                                step={5000}
+                                value={itemOffers[pkg.id] ?? String(catalogSub)}
+                                onChange={(e) => setItemOffers((prev) => ({ ...prev, [pkg.id]: e.target.value }))}
+                                className="w-full px-3 py-2 rounded-xl bg-white border border-[#7C3AED]/30 font-mono font-bold text-[#0A0A0B] focus:border-[#7C3AED] focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-[#737373] mb-1">
+                                Catatan Nego (Opsional)
+                              </label>
+                              <input
+                                type="text"
+                                value={itemNotes[pkg.id] || ''}
+                                onChange={(e) => setItemNotes((prev) => ({ ...prev, [pkg.id]: e.target.value }))}
+                                placeholder="Mis. budget mahasiswa / proyek cepat"
+                                className="w-full px-3 py-2 rounded-xl bg-white border border-black/10 focus:border-[#7C3AED] focus:outline-none"
+                              />
+                            </div>
                           </div>
+
+                          {isNegotiated && (
+                            <div className="text-[10px] font-semibold text-[#7C3AED]">
+                              Harga ajuan: <strong>{formatIDR(currentOffer)}</strong> (Katalog: {formatIDR(catalogSub)}) — akan dicek tim pelaksana.
+                            </div>
+                          )}
                         </div>
                       );
                     })}
                   </div>
 
-                  {/* Payment Option Selector: DP 50% vs Langsung Pelunasan 100% */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-bold text-[#0A0A0B]">
-                      Pilih Skema Pembayaran (Invoice Langsung Terbit) *
-                    </label>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setPaymentOption('dp50')}
-                        className={`p-3.5 rounded-2xl border text-left transition space-y-1 ${
-                          paymentOption === 'dp50'
-                            ? 'bg-[#0A0A0B] text-white border-[#0A0A0B] shadow-md'
-                            : 'bg-[#F7F7F5] text-[#0A0A0B] border-black/10 hover:border-black/25'
-                        }`}
-                      >
-                        <div className="text-[11px] font-bold">DP 50% Dulu</div>
-                        <div className={`text-sm font-display font-bold ${paymentOption === 'dp50' ? 'text-[#1FA2FF]' : 'text-[#7C3AED]'}`}>
-                          {formatIDR(estDp)}
-                        </div>
-                        <div className={`text-[10px] ${paymentOption === 'dp50' ? 'text-zinc-300' : 'text-[#737373]'}`}>
-                          Sisa 50% saat pelunasan
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPaymentOption('full')}
-                        className={`p-3.5 rounded-2xl border text-left transition space-y-1 ${
-                          paymentOption === 'full'
-                            ? 'bg-[#0A0A0B] text-white border-[#0A0A0B] shadow-md'
-                            : 'bg-[#F7F7F5] text-[#0A0A0B] border-black/10 hover:border-black/25'
-                        }`}
-                      >
-                        <div className="text-[11px] font-bold">Langsung Pelunasan 100%</div>
-                        <div className={`text-sm font-display font-bold ${paymentOption === 'full' ? 'text-emerald-400' : 'text-[#0F9D76]'}`}>
-                          {formatIDR(grandTotal)}
-                        </div>
-                        <div className={`text-[10px] ${paymentOption === 'full' ? 'text-zinc-300' : 'text-[#737373]'}`}>
-                          1x bayar, langsung lunas & bebas antre
-                        </div>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Subtotal Summary */}
+                  {/* Summary */}
                   <div className="p-4 rounded-2xl bg-[#0A0A0B] text-white space-y-1.5">
                     <div className="flex items-center justify-between text-xs text-zinc-300">
-                      <span>Total ({totalQty} pesanan)</span>
-                      <span>{paymentOption === 'full' ? 'Langsung Pelunasan 100%' : 'DP 50% + Pelunasan 50%'}</span>
+                      <span>Total Katalog ({totalQty} pesanan)</span>
+                      <span className="line-through opacity-75">{formatIDR(catalogTotal)}</span>
                     </div>
                     <div className="flex items-baseline justify-between">
-                      <span className="text-xl font-display font-bold">{formatIDR(payNowAmount)}</span>
-                      <span className="text-xs text-emerald-400 font-semibold">
-                        {paymentOption === 'full' ? 'Bayar Lunas Sekarang' : `DP 50% dari ${formatIDR(grandTotal)}`}
-                      </span>
+                      <span className="text-xs font-bold text-violet-300">Total Ajuan Negosiasi</span>
+                      <span className="text-xl font-display font-bold">{formatIDR(offerTotal)}</span>
                     </div>
-                    {hasRangePkg && (
-                      <p className="text-[10px] text-zinc-400 pt-1">
-                        Invoice langsung terbit otomatis & Anda langsung diarahkan ke halaman pembayaran.
-                      </p>
-                    )}
+                    <p className="text-[10px] text-zinc-400 pt-1">
+                      Pembayaran DP 50% / Pelunasan 100% dipilih di tahap akhir setelah seluruh item disepakati bersama.
+                    </p>
                   </div>
 
-                  {/* Customer Checkout Form */}
+                  {/* Customer Form (EMAIL REQUIRED!) */}
                   <div className="space-y-3.5 text-xs">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
@@ -388,6 +354,24 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                             className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 focus:bg-white focus:border-[#7C3AED] focus:outline-none"
                           />
                         </div>
+                      </div>
+                    </div>
+
+                    {/* MANDATORY EMAIL FIELD */}
+                    <div>
+                      <label className="block font-bold text-[#7C3AED] mb-1">
+                        Email Aktif Pelanggan (Wajib untuk Notifikasi Negosiasi & Persetujuan) *
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-3.5 h-3.5 text-[#7C3AED] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="email"
+                          required
+                          value={clientEmail}
+                          onChange={(e) => setClientEmail(e.target.value)}
+                          placeholder="nama@gmail.com (notifikasi persetujuan & link dikirim ke sini)"
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-[#7C3AED]/40 focus:border-[#7C3AED] focus:outline-none font-medium"
+                        />
                       </div>
                     </div>
 
@@ -494,17 +478,6 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                         />
                       </div>
                     </div>
-
-                    <div>
-                      <label className="block font-semibold text-[#0A0A0B] mb-1">Email (Opsional)</label>
-                      <input
-                        type="email"
-                        value={clientEmail}
-                        onChange={(e) => setClientEmail(e.target.value)}
-                        placeholder="nama@email.com"
-                        className="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 focus:bg-white focus:border-[#7C3AED] focus:outline-none"
-                      />
-                    </div>
                   </div>
 
                   {error && (
@@ -519,10 +492,8 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                     <Sparkles className="w-4 h-4" />
                     <span>
                       {submitting
-                        ? 'Menerbitkan Invoice & Mengarahkan...'
-                        : paymentOption === 'full'
-                        ? `Checkout & Bayar Lunas (${formatIDR(payNowAmount)})`
-                        : `Checkout & Bayar DP 50% (${formatIDR(payNowAmount)})`}
+                        ? 'Mengirim Pengajuan Negosiasi...'
+                        : `Kirim Pesanan & Ajukan Negosiasi (${formatIDR(offerTotal)})`}
                     </span>
                   </button>
                 </form>

@@ -116,6 +116,31 @@ export const api = {
       }
     ),
 
+  respondNegotiation: (
+    orderNumber: string,
+    payload: {
+      action: 'accept' | 'reoffer' | 'accept_all';
+      item_index?: number;
+      client_offer?: number;
+      client_note?: string;
+    }
+  ) =>
+    apiFetch<{ ok: boolean; items: unknown[]; all_agreed: boolean; total_amount: number }>(
+      `/api/public/orders/${encodeURIComponent(orderNumber)}/negotiation-respond`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  finalizeNegotiationCheckout: (orderNumber: string, payment_option: 'dp50' | 'full') =>
+    apiFetch<{
+      ok: boolean;
+      order: OrderRecord;
+      invoice: { id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string };
+      gatewayProvider: string;
+    }>(`/api/public/orders/${encodeURIComponent(orderNumber)}/finalize-checkout`, {
+      method: 'POST',
+      body: JSON.stringify({ payment_option }),
+    }),
+
   login: (identifier: string, password: string) =>
     apiFetch<{ token: string; user: AuthUser }>('/api/auth/login', {
       method: 'POST',
@@ -162,6 +187,23 @@ export const api = {
   deleteOrder: (id: string) =>
     apiFetch<{ ok: boolean; deleted_order_number: string }>(`/api/orders/${id}`, { method: 'DELETE' }),
 
+  negotiateOrderItem: (
+    orderId: string,
+    payload: { item_index: number; action: 'approve' | 'counter'; worker_offer?: number; worker_note?: string }
+  ) =>
+    apiFetch<{
+      ok: boolean;
+      items: unknown[];
+      final_amount: number;
+      emailResult?: { sent: boolean; provider?: string; error?: string | null };
+    }>(`/api/orders/${orderId}/negotiate`, { method: 'POST', body: JSON.stringify(payload) }),
+
+  sendTestEmail: (to: string) =>
+    apiFetch<{ ok: boolean; message: string }>('/api/settings/test-email', {
+      method: 'POST',
+      body: JSON.stringify({ to }),
+    }),
+
   toggleSopCheck: (orderId: string, checkId: string) =>
     apiFetch<{ ok: boolean; is_done: number }>(`/api/orders/${orderId}/sop/${checkId}/toggle`, { method: 'POST' }),
 
@@ -197,7 +239,7 @@ export const api = {
 
   getContracts: () =>
     apiFetch<{
-      templates: Array<{ code: '01' | '02' | '03' | '04' | '05' | '06' | '07'; name: string; prefix: string | null; sourceLabel: string }>;
+      templates: Array<{ code: '01' | '02' | '03' | '04' | '05' | '06' | '07' | '08'; name: string; prefix: string | null; sourceLabel: string }>;
       contracts: ContractItem[];
     }>('/api/contracts'),
 
