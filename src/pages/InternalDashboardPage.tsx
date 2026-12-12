@@ -65,6 +65,7 @@ import { ContractDocumentModal } from '../components/ContractDocumentModal';
 import { InvoiceDocumentData, InvoiceDocumentModal } from '../components/InvoiceDocumentModal';
 import { ManualOrderModal } from '../components/ManualOrderModal';
 import { EditOrderModal } from '../components/EditOrderModal';
+import { FinanceMonitorPanel } from '../components/FinanceMonitorPanel';
 import { OwnerControlPanel } from '../components/OwnerControlPanel';
 
 type InternalTab = 'overview' | 'kanban' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
@@ -701,40 +702,48 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
 
                       {isExecutive && (
                         <div className="pt-2 border-t border-black/[0.05] flex items-center justify-end gap-1.5">
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingOrder(ord);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.stopPropagation();
-                                setEditingOrder(ord);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#7C3AED]/10 text-[#7C3AED] hover:bg-[#7C3AED]/20 text-[10px] font-bold transition"
-                          >
-                            <Pencil className="w-3 h-3" /> Koreksi
-                          </span>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setDeletingOrder(ord);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.stopPropagation();
-                                setDeletingOrder(ord);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-[10px] font-bold transition"
-                          >
-                            <Trash2 className="w-3 h-3" /> Hapus
-                          </span>
+                          {Number(ord.is_fully_paid) === 1 && ord.status === 'selesai' ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F9D76]/10 text-[#0F9D76] text-[10px] font-bold">
+                              <Lock className="w-3 h-3" /> Terkunci · Lunas & Selesai
+                            </span>
+                          ) : (
+                            <>
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingOrder(ord);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.stopPropagation();
+                                    setEditingOrder(ord);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#7C3AED]/10 text-[#7C3AED] hover:bg-[#7C3AED]/20 text-[10px] font-bold transition"
+                              >
+                                <Pencil className="w-3 h-3" /> Koreksi
+                              </span>
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeletingOrder(ord);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.stopPropagation();
+                                    setDeletingOrder(ord);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-[10px] font-bold transition"
+                              >
+                                <Trash2 className="w-3 h-3" /> Hapus
+                              </span>
+                            </>
+                          )}
                         </div>
                       )}
                     </motion.button>
@@ -767,22 +776,31 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                 </div>
 
                 {isExecutive && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditingOrder(selectedOrder)}
-                      className="py-2 px-3 rounded-xl bg-[#7C3AED]/10 text-[#7C3AED] hover:bg-[#7C3AED]/20 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
-                    >
-                      <Pencil className="w-3.5 h-3.5" /> Koreksi Order
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingOrder(selectedOrder)}
-                      className="py-2 px-3 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Hapus Order
-                    </button>
-                  </div>
+                  Number(selectedOrder.is_fully_paid) === 1 && selectedOrder.status === 'selesai' ? (
+                    <div className="p-3 rounded-2xl bg-[#0F9D76]/10 border border-[#0F9D76]/25 flex items-center gap-2 text-[11px] font-semibold text-[#0F9D76]">
+                      <Lock className="w-4 h-4 shrink-0" />
+                      <span>
+                        <strong>Order Terkunci Permanen (Lunas & Selesai):</strong> Data, status, dan arsip transaksi tidak dapat dikoreksi atau dihapus.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingOrder(selectedOrder)}
+                        className="py-2 px-3 rounded-xl bg-[#7C3AED]/10 text-[#7C3AED] hover:bg-[#7C3AED]/20 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
+                      >
+                        <Pencil className="w-3.5 h-3.5" /> Koreksi Order
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingOrder(selectedOrder)}
+                        className="py-2 px-3 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Hapus Order
+                      </button>
+                    </div>
+                  )
                 )}
 
                 <p className="text-xs text-[#0A0A0B]/80 bg-[#F7F7F5] p-3.5 rounded-2xl leading-relaxed">
@@ -795,6 +813,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                     <label className="block text-[11px] font-bold text-[#0A0A0B] mb-1.5">Tahap SOP Kanban</label>
                     <select
                       value={selectedOrder.status}
+                      disabled={Number(selectedOrder.is_fully_paid) === 1 && selectedOrder.status === 'selesai'}
                       onChange={async (e) => {
                         try {
                           await api.updateOrder(selectedOrder.id, { status: e.target.value as OrderStatus });
@@ -804,7 +823,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                           notify('err', err instanceof Error ? err.message : 'Gagal memperbarui status.');
                         }
                       }}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs font-semibold focus:outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 text-xs font-semibold focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       {KANBAN_STAGES.map((st) => (
                         <option key={st} value={st}>
@@ -1468,6 +1487,17 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
          ============================================================ */}
       {tab === 'finance' && financeData && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+          {/* Detailed Daily / Monthly / Yearly Financial Monitoring */}
+          <FinanceMonitorPanel
+            activePhase={financeData.activePhase}
+            ownerName={financeData.ownerName || 'M. Wilda Alfiansyah, A.Md.Kes.'}
+            partnerName={financeData.partnerName || 'M. Fadilah Alkadri'}
+            emergencyCap={financeData.emergencyCap || 5000000}
+            splits={financeData.splits}
+            ledger={financeData.ledger}
+            workers={financeData.workers || []}
+          />
+
           {/* Interactive Official ANARA Split Calculator */}
           <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

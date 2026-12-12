@@ -179,7 +179,10 @@ export interface FinanceSplit {
   id: string;
   order_id: string;
   order_number: string;
-  unit: UnitType;
+  client_name?: string | null;
+  package_name?: string | null;
+  dp_scheme?: '50/50' | '30/70' | '100/0' | null;
+  unit: UnitType | 'multi';
   assignee_name: string;
   phase: 1 | 2 | 3;
   gross_amount: number;

@@ -208,6 +208,10 @@ export const api = {
   getFinance: () =>
     apiFetch<{
       activePhase: 1 | 2 | 3;
+      ownerName?: string;
+      partnerName?: string;
+      emergencyCap?: number;
+      workers?: Array<{ id: string; name: string; role_type: string; specialty_unit: string; honor_rate: number; status: string }>;
       splits: FinanceSplit[];
       ledger: Array<{ id: string; entry_type: 'in' | 'out'; bucket: string; description: string; amount: number; recorded_by: string; created_at: string }>;
       settlements: SettlementRecord[];
