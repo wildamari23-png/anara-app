@@ -10,6 +10,8 @@ import {
   Save,
   Lock,
   CheckCircle2,
+  CreditCard,
+  Copy,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { AuthUser, PackageItem } from '../lib/types';
@@ -46,7 +48,14 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
   onRefresh,
 }) => {
   const isOwner = user.role === 'owner';
-  const [subTab, setSubTab] = useState<'users' | 'setup' | 'packages' | 'security'>(isOwner ? 'users' : 'security');
+  const [subTab, setSubTab] = useState<'users' | 'setup' | 'gateway' | 'packages' | 'security'>(isOwner ? 'users' : 'security');
+
+  // Payment Gateway config state
+  const [pgProvider, setPgProvider] = useState(settings.pg_provider || 'manual');
+  const [pgMode, setPgMode] = useState(settings.pg_mode || 'sandbox');
+  const [pgMerchantCode, setPgMerchantCode] = useState(settings.pg_merchant_code || '');
+  const [pgApiKey, setPgApiKey] = useState(settings.pg_api_key || '');
+  const [pgPrivateKey, setPgPrivateKey] = useState(settings.pg_private_key || '');
 
   // Users state (Owner only)
   const [users, setUsers] = useState<UserAccountRow[]>([]);
@@ -121,6 +130,11 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
     setTargetMin(settings.target_minimal_2027_monthly || '6500000');
     setTargetOpt(settings.target_optimal_2027_monthly || '14000000');
     setRecruitOpen(settings.recruitment_open || '0');
+    setPgProvider(settings.pg_provider || 'manual');
+    setPgMode(settings.pg_mode || 'sandbox');
+    setPgMerchantCode(settings.pg_merchant_code || '');
+    setPgApiKey(settings.pg_api_key || '');
+    setPgPrivateKey(settings.pg_private_key || '');
   }, [settings]);
 
   useEffect(() => {
@@ -170,6 +184,15 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
             >
               <Settings2 className="w-4 h-4" />
               <span>Setup Aplikasi</span>
+            </button>
+            <button
+              onClick={() => setSubTab('gateway')}
+              className={`px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap transition ${
+                subTab === 'gateway' ? 'bg-[#0A0A0B] text-white' : 'bg-white border border-black/[0.07] text-[#737373]'
+              }`}
+            >
+              <CreditCard className="w-4 h-4" />
+              <span>Payment Gateway</span>
             </button>
             <button
               onClick={() => setSubTab('packages')}
@@ -652,6 +675,198 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
             >
               <Save className="w-4 h-4" />
               <span>Simpan Semua Setup Aplikasi</span>
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* ============================================================
+          2B. PAYMENT GATEWAY OTOMATIS (TRIPAY / DUITKU / MIDTRANS)
+         ============================================================ */}
+      {subTab === 'gateway' && isOwner && (
+        <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-6">
+          <div>
+            <span className="text-[10px] font-label text-[#7C3AED] font-bold">
+              VERIFIKASI PEMBAYARAN OTOMATIS (GRATIS BIAYA BULANAN)
+            </span>
+            <h2 className="text-lg font-display font-bold text-[#0A0A0B] mt-0.5 flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-[#7C3AED]" /> Payment Gateway Otomatis ANARA
+            </h2>
+            <p className="text-xs text-[#737373] mt-1 leading-relaxed">
+              Begitu klien bayar QRIS / Virtual Account, sistem otomatis menandai <strong>Invoice LUNAS</strong>,
+              menjalankan <strong>Auto-Split bagi hasil</strong>, membuka <strong>File Akhir</strong>, dan mengirim{' '}
+              <strong>Notifikasi HP</strong> tanpa perlu cek mutasi manual!
+            </p>
+          </div>
+
+          {/* Comparison Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            {(
+              [
+                {
+                  id: 'manual',
+                  name: 'QRIS Manual (Default)',
+                  badge: 'Gratis 0%',
+                  desc: 'QRIS statis Anara studio. Tanpa biaya gateway, konfirmasi oleh Manager Keuangan.',
+                },
+                {
+                  id: 'tripay',
+                  name: 'Tripay (Rekomendasi)',
+                  badge: 'Rp0/bln · KTP',
+                  desc: 'Sangat ramah perorangan (daftar KTP), approval cepat, QRIS otomatis ~0,7% + Rp750.',
+                },
+                {
+                  id: 'duitku',
+                  name: 'Duitku',
+                  badge: 'Rp0/bln · KTP',
+                  desc: 'Tanpa biaya bulanan, dukung perorangan KTP, QRIS ~0,7% & Virtual Account lengkap.',
+                },
+                {
+                  id: 'midtrans',
+                  name: 'Midtrans',
+                  badge: 'Rp0/bln · KTP',
+                  desc: 'Gateway terbesar di Indonesia, dukung perorangan KTP, QRIS 0,7% (Snap Checkout).',
+                },
+              ] as const
+            ).map((opt) => {
+              const active = pgProvider === opt.id;
+              return (
+                <button
+                  type="button"
+                  key={opt.id}
+                  onClick={() => setPgProvider(opt.id)}
+                  className={`text-left p-4 rounded-2xl border transition space-y-1.5 ${
+                    active
+                      ? 'bg-[#0A0A0B] text-white border-[#0A0A0B] shadow-md'
+                      : 'bg-[#F7F7F5] text-[#0A0A0B] border-black/[0.06] hover:border-black/20'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-xs">{opt.name}</span>
+                  </div>
+                  <span
+                    className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      active ? 'bg-aura-gradient text-white' : 'bg-white border border-black/10 text-[#0F9D76]'
+                    }`}
+                  >
+                    {opt.badge}
+                  </span>
+                  <p className={`text-[11px] leading-relaxed ${active ? 'text-zinc-300' : 'text-[#737373]'}`}>
+                    {opt.desc}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await api.updateSettings({
+                  pg_provider: pgProvider,
+                  pg_mode: pgMode,
+                  pg_merchant_code: pgMerchantCode.trim(),
+                  pg_api_key: pgApiKey.trim(),
+                  pg_private_key: pgPrivateKey.trim(),
+                });
+                onNotify('ok', `Konfigurasi Payment Gateway (${pgProvider.toUpperCase()}) berhasil disimpan!`);
+                await onRefresh();
+              } catch (err) {
+                onNotify('err', err instanceof Error ? err.message : 'Gagal menyimpan Payment Gateway.');
+              }
+            }}
+            className="space-y-4 text-xs"
+          >
+            {pgProvider !== 'manual' && (
+              <div className="p-5 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block font-semibold mb-1">Mode Lingkungan</label>
+                    <select
+                      value={pgMode}
+                      onChange={(e) => setPgMode(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/10 font-semibold"
+                    >
+                      <option value="sandbox">Sandbox (Uji Coba Gratis)</option>
+                      <option value="production">Production (Transaksi Uang Asli)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      {pgProvider === 'midtrans' ? 'Client Key (Opsional)' : 'Merchant Code'}
+                    </label>
+                    <input
+                      type="text"
+                      value={pgMerchantCode}
+                      onChange={(e) => setPgMerchantCode(e.target.value)}
+                      placeholder={pgProvider === 'tripay' ? 'Misal: T12345' : pgProvider === 'duitku' ? 'Misal: DS12345' : 'SB-Mid-client-...'}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/10 font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      {pgProvider === 'midtrans' ? 'Server Key *' : 'API Key *'}
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={pgApiKey}
+                      onChange={(e) => setPgApiKey(e.target.value)}
+                      placeholder="Tempel kunci API dari dashboard gateway"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/10 font-mono"
+                    />
+                  </div>
+                  {pgProvider === 'tripay' && (
+                    <div>
+                      <label className="block font-semibold mb-1">Private Key Tripay *</label>
+                      <input
+                        type="password"
+                        required
+                        value={pgPrivateKey}
+                        onChange={(e) => setPgPrivateKey(e.target.value)}
+                        placeholder="Private Key untuk signature HMAC-SHA256"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/10 font-mono"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Callback / Webhook URL Copy Box */}
+                <div className="p-3.5 rounded-xl bg-white border border-[#7C3AED]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold text-[#7C3AED] block">
+                      CALLBACK / WEBHOOK URL (Tempel di Dashboard {pgProvider.toUpperCase()})
+                    </span>
+                    <code className="text-[11px] font-mono text-[#0A0A0B] break-all">
+                      https://anara-app.anara-id.workers.dev/api/webhooks/{pgProvider}
+                    </code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(
+                        `https://anara-app.anara-id.workers.dev/api/webhooks/${pgProvider}`
+                      );
+                      onNotify('ok', 'URL Webhook berhasil disalin!');
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#0A0A0B] text-white text-[11px] font-semibold"
+                  >
+                    <Copy className="w-3 h-3" /> Salin URL
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="px-6 py-3.5 rounded-2xl bg-aura-gradient text-white text-sm font-semibold inline-flex items-center gap-2 shadow-lg shadow-[#7C3AED]/20 active:scale-[0.98] transition"
+            >
+              <Save className="w-4 h-4" />
+              <span>Simpan Konfigurasi Payment Gateway</span>
             </button>
           </form>
         </div>

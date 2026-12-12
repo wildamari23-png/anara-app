@@ -61,11 +61,12 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
   const [signing, setSigning] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
-  // Payment proof upload state (including real QRIS screenshot upload)
+  // Payment proof upload state (supports MULTIPLE files + automatic payment gateway)
   const [transferRef, setTransferRef] = useState('');
   const [proofNote, setProofNote] = useState('');
-  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofFiles, setProofFiles] = useState<File[]>([]);
   const [uploadingProof, setUploadingProof] = useState(false);
+  const [creatingGatewayPay, setCreatingGatewayPay] = useState<string | null>(null);
 
   const loadOrder = async (num: string) => {
     if (!num.trim()) return;
@@ -111,28 +112,52 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     setUploadingProof(true);
     setActionMsg(null);
     try {
-      let preparedFile = null;
-      if (proofFile) {
-        preparedFile = await prepareFileForUpload(proofFile);
+      const preparedFiles = [];
+      for (const f of proofFiles) {
+        preparedFiles.push(await prepareFileForUpload(f));
       }
       await api.uploadPaymentProof(data.order.order_number, {
         invoice_id: invoiceId,
         payer_name: data.order.client_name,
         transfer_ref: transferRef || 'Pembayaran QRIS Anara studio',
         proof_note: proofNote || 'Bukti bayar QRIS diunggah lewat halaman Lacak Pesanan',
-        proof_file: preparedFile,
+        proof_files: preparedFiles,
+        proof_file: preparedFiles[0] || null,
       });
       setActionMsg(
-        'Bukti bayar QRIS berhasil terkirim! Menunggu konfirmasi Manager Keuangan ANARA (M. Fadilah Alkadri).'
+        preparedFiles.length > 1
+          ? `${preparedFiles.length} berkas bukti bayar berhasil dikirim! Menunggu konfirmasi Manager Keuangan ANARA.`
+          : 'Bukti bayar QRIS berhasil terkirim! Menunggu konfirmasi Manager Keuangan ANARA (M. Fadilah Alkadri).'
       );
       setTransferRef('');
       setProofNote('');
-      setProofFile(null);
+      setProofFiles([]);
       await loadOrder(data.order.order_number);
     } catch (err) {
       setActionMsg(err instanceof Error ? err.message : 'Gagal mengunggah bukti bayar.');
     } finally {
       setUploadingProof(false);
+    }
+  };
+
+  const handleGatewayCheckout = async (invoiceId: string) => {
+    if (!data) return;
+    setCreatingGatewayPay(invoiceId);
+    setActionMsg(null);
+    try {
+      const res = await api.createGatewayPayment(data.order.order_number, invoiceId);
+      if (res.payment_url) {
+        window.open(res.payment_url, '_blank', 'noopener,noreferrer');
+        setActionMsg(
+          `Tautan pembayaran otomatis (${res.provider.toUpperCase()}) terbuka! Setelah Anda membayar, status tagihan otomatis berubah LUNAS tanpa perlu konfirmasi manual.`
+        );
+      } else {
+        setActionMsg(res.message || 'Tautan pembayaran dibuat.');
+      }
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Gagal membuat pembayaran otomatis.');
+    } finally {
+      setCreatingGatewayPay(null);
     }
   };
 
@@ -453,6 +478,26 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
 
                       {inv.status === 'unpaid' && (
                         <div className="space-y-2.5 pt-2 border-t border-black/[0.06]">
+                          {/* Automatic Payment Gateway Button if enabled by Owner */}
+                          {(data.paymentInfo as PublicInfo & { gatewayProvider?: string }).gatewayProvider &&
+                            (data.paymentInfo as PublicInfo & { gatewayProvider?: string }).gatewayProvider !== 'manual' && (
+                              <button
+                                type="button"
+                                disabled={creatingGatewayPay === inv.id}
+                                onClick={() => handleGatewayCheckout(inv.id)}
+                                className="w-full py-3 rounded-xl bg-aura-gradient text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] disabled:opacity-60 transition"
+                              >
+                                <CreditCard className="w-4 h-4" />
+                                <span>
+                                  {creatingGatewayPay === inv.id
+                                    ? 'Menyiapkan Pembayaran Otomatis...'
+                                    : `Bayar Otomatis Sekarang (Verifikasi Instan · ${(
+                                        data.paymentInfo as PublicInfo & { gatewayProvider?: string }
+                                      ).gatewayProvider?.toUpperCase()})`}
+                                </span>
+                              </button>
+                            )}
+
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <input
                               type="text"
@@ -473,24 +518,53 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                             <span className="flex items-center gap-2 text-[#52525B] truncate">
                               <Paperclip className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
                               <span className="truncate">
-                                {proofFile ? `Terpilih: ${proofFile.name}` : 'Upload foto / screenshot bukti bayar QRIS'}
+                                {proofFiles.length > 0
+                                  ? `${proofFiles.length} file dipilih (+ tambah lagi)`
+                                  : 'Upload 1 atau banyak foto / file bukti bayar QRIS'}
                               </span>
                             </span>
                             <span className="shrink-0 text-[10px] font-bold text-[#7C3AED]">Pilih File</span>
                             <input
                               type="file"
+                              multiple
                               accept="image/*,.pdf"
-                              onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                              onChange={(e) => {
+                                const picked = Array.from(e.target.files || []);
+                                if (picked.length > 0) setProofFiles((prev) => [...prev, ...picked]);
+                                e.target.value = '';
+                              }}
                               className="hidden"
                             />
                           </label>
+                          {proofFiles.length > 0 && (
+                            <div className="p-2.5 rounded-xl bg-[#F7F7F5] border border-black/[0.06] space-y-1">
+                              {proofFiles.map((f, idx) => (
+                                <div key={`${f.name}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="truncate text-[#0A0A0B]">{f.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setProofFiles((prev) => prev.filter((_, i) => i !== idx))}
+                                    className="text-rose-600 font-bold shrink-0"
+                                  >
+                                    Hapus
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                           <button
                             onClick={() => handleUploadProof(inv.id)}
                             disabled={uploadingProof}
                             className="w-full py-2.5 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-zinc-800 transition"
                           >
                             <Upload className="w-3.5 h-3.5" />
-                            <span>{uploadingProof ? 'Mengunggah Bukti QRIS...' : 'Kirim Bukti Pembayaran QRIS'}</span>
+                            <span>
+                              {uploadingProof
+                                ? 'Mengunggah Bukti...'
+                                : proofFiles.length > 1
+                                ? `Kirim ${proofFiles.length} Bukti Pembayaran`
+                                : 'Kirim Bukti Pembayaran QRIS'}
+                            </span>
                           </button>
                         </div>
                       )}

@@ -97,12 +97,22 @@ export const api = {
       transfer_ref: string;
       proof_note: string;
       proof_file?: { file_name: string; mime_type: string; data_base64: string; file_size_kb: number } | null;
+      proof_files?: Array<{ file_name: string; mime_type: string; data_base64: string; file_size_kb: number }>;
     }
   ) =>
     apiFetch<{ ok: boolean; payment_id: string }>(`/api/public/orders/${encodeURIComponent(orderNumber)}/payment-proof`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  createGatewayPayment: (orderNumber: string, invoice_id: string) =>
+    apiFetch<{ ok: boolean; provider: string; payment_url?: string; reference?: string; message?: string }>(
+      '/api/public/payments/checkout',
+      {
+        method: 'POST',
+        body: JSON.stringify({ order_number: orderNumber, invoice_id }),
+      }
+    ),
 
   login: (identifier: string, password: string) =>
     apiFetch<{ token: string; user: AuthUser }>('/api/auth/login', {

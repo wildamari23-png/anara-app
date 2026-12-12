@@ -124,11 +124,12 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const [medUnit, setMedUnit] = useState<'studio' | 'tech' | 'brand'>('studio');
   const [medDate, setMedDate] = useState(() => new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
 
-  // Manual Order Modal & Real File Upload states
+  // Manual Order Modal & Real Multi-File Upload states
   const [manualOrderOpen, setManualOrderOpen] = useState(false);
-  const [uploadFileObj, setUploadFileObj] = useState<File | null>(null);
+  const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [newFileCat, setNewFileCat] = useState<'bahan' | 'draf' | 'file_akhir'>('draf');
   const [uploadingFile, setUploadingFile] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
 
   // Settings form
   const [bankName, setBankName] = useState('');
@@ -895,7 +896,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                       </div>
                     )}
 
-                    {/* Real <input type="file"> uploader */}
+                    {/* Real Multi-File <input type="file" multiple> uploader */}
                     <div className="space-y-2">
                       <div className="flex gap-2">
                         <select
@@ -910,39 +911,92 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                         <label className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F7F7F5] border border-dashed border-black/20 hover:border-[#7C3AED] cursor-pointer text-xs truncate">
                           <span className="flex items-center gap-1.5 truncate text-[#52525B]">
                             <Paperclip className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
-                            <span className="truncate">{uploadFileObj ? uploadFileObj.name : 'Pilih berkas...'}</span>
+                            <span className="truncate">
+                              {uploadFiles.length > 0
+                                ? `${uploadFiles.length} berkas dipilih (+ tambah lagi)`
+                                : 'Pilih 1 atau banyak berkas...'}
+                            </span>
                           </span>
                           <input
                             type="file"
-                            onChange={(e) => setUploadFileObj(e.target.files?.[0] || null)}
+                            multiple
+                            onChange={(e) => {
+                              const picked = Array.from(e.target.files || []);
+                              if (picked.length > 0) {
+                                setUploadFiles((prev) => [...prev, ...picked]);
+                              }
+                              e.target.value = '';
+                            }}
                             className="hidden"
                           />
                         </label>
                       </div>
+
+                      {/* Selected Multi-File Queue */}
+                      {uploadFiles.length > 0 && (
+                        <div className="p-2.5 rounded-xl bg-[#F7F7F5] border border-black/[0.06] space-y-1.5 max-h-36 overflow-y-auto">
+                          {uploadFiles.map((file, idx) => (
+                            <div key={`${file.name}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="truncate text-[#0A0A0B] font-medium">
+                                {idx + 1}. {file.name}{' '}
+                                <span className="text-[#737373]">({Math.max(1, Math.round(file.size / 1024))} KB)</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setUploadFiles((prev) => prev.filter((_, i) => i !== idx))}
+                                className="text-rose-600 font-bold px-1.5 hover:underline shrink-0"
+                              >
+                                Hapus
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
                       <button
-                        disabled={!uploadFileObj || uploadingFile}
+                        disabled={uploadFiles.length === 0 || uploadingFile}
                         onClick={async () => {
-                          if (!uploadFileObj) return;
+                          if (uploadFiles.length === 0) return;
                           setUploadingFile(true);
+                          let okCount = 0;
+                          const failedNames: string[] = [];
                           try {
-                            const prepared = await prepareFileForUpload(uploadFileObj);
-                            await api.uploadOrderFile(selectedOrder.id, {
-                              file_category: newFileCat,
-                              ...prepared,
-                            });
-                            setUploadFileObj(null);
-                            notify('ok', `File "${prepared.file_name}" berhasil diunggah!`);
+                            for (let i = 0; i < uploadFiles.length; i++) {
+                              const f = uploadFiles[i];
+                              setUploadProgress(`Mengunggah ${i + 1} dari ${uploadFiles.length}: ${f.name}...`);
+                              try {
+                                const prepared = await prepareFileForUpload(f);
+                                await api.uploadOrderFile(selectedOrder.id, {
+                                  file_category: newFileCat,
+                                  ...prepared,
+                                });
+                                okCount++;
+                              } catch (e) {
+                                failedNames.push(`${f.name} (${e instanceof Error ? e.message : 'gagal'})`);
+                              }
+                            }
+                            setUploadFiles([]);
+                            if (failedNames.length === 0) {
+                              notify('ok', `${okCount} berkas berhasil diunggah sekaligus!`);
+                            } else {
+                              notify('err', `${okCount} berhasil, ${failedNames.length} gagal: ${failedNames[0]}`);
+                            }
                             await refreshAll();
-                          } catch (err) {
-                            notify('err', err instanceof Error ? err.message : 'Gagal mengunggah berkas.');
                           } finally {
                             setUploadingFile(false);
+                            setUploadProgress(null);
                           }
                         }}
                         className="w-full py-2.5 rounded-xl bg-[#0A0A0B] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 hover:bg-zinc-800 transition"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        <span>{uploadingFile ? 'Mengunggah berkas...' : 'Upload Berkas Nyata'}</span>
+                        <span>
+                          {uploadingFile
+                            ? uploadProgress || 'Mengunggah berkas...'
+                            : uploadFiles.length > 1
+                            ? `Upload ${uploadFiles.length} Berkas Sekaligus`
+                            : 'Upload Berkas Nyata'}
+                        </span>
                       </button>
                     </div>
                   </div>
