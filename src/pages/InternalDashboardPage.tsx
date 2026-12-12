@@ -28,6 +28,9 @@ import {
   Paperclip,
   QrCode,
   PlusCircle,
+  Pencil,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { prepareFileForUpload } from '../lib/fileUpload';
@@ -61,6 +64,7 @@ import {
 import { ContractDocumentModal } from '../components/ContractDocumentModal';
 import { InvoiceDocumentData, InvoiceDocumentModal } from '../components/InvoiceDocumentModal';
 import { ManualOrderModal } from '../components/ManualOrderModal';
+import { EditOrderModal } from '../components/EditOrderModal';
 import { OwnerControlPanel } from '../components/OwnerControlPanel';
 
 type InternalTab = 'overview' | 'kanban' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
@@ -78,6 +82,9 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const [summary, setSummary] = useState<Awaited<ReturnType<typeof api.getDashboardSummary>> | null>(null);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
+  const [editingOrder, setEditingOrder] = useState<OrderRecord | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState<OrderRecord | null>(null);
+  const [deletingLoading, setDeletingLoading] = useState(false);
   const [contractsData, setContractsData] = useState<Awaited<ReturnType<typeof api.getContracts>> | null>(null);
   const [previewContract, setPreviewContract] = useState<ContractItem | null>(null);
   const [invoicesData, setInvoicesData] = useState<Awaited<ReturnType<typeof api.getInvoices>> | null>(null);
@@ -691,6 +698,45 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                           </span>
                         )}
                       </div>
+
+                      {isExecutive && (
+                        <div className="pt-2 border-t border-black/[0.05] flex items-center justify-end gap-1.5">
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingOrder(ord);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.stopPropagation();
+                                setEditingOrder(ord);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#7C3AED]/10 text-[#7C3AED] hover:bg-[#7C3AED]/20 text-[10px] font-bold transition"
+                          >
+                            <Pencil className="w-3 h-3" /> Koreksi
+                          </span>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeletingOrder(ord);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.stopPropagation();
+                                setDeletingOrder(ord);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-[10px] font-bold transition"
+                          >
+                            <Trash2 className="w-3 h-3" /> Hapus
+                          </span>
+                        </div>
+                      )}
                     </motion.button>
                   );
                 })}
@@ -719,6 +765,25 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                     Tutup
                   </button>
                 </div>
+
+                {isExecutive && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingOrder(selectedOrder)}
+                      className="py-2 px-3 rounded-xl bg-[#7C3AED]/10 text-[#7C3AED] hover:bg-[#7C3AED]/20 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Koreksi Order
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingOrder(selectedOrder)}
+                      className="py-2 px-3 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Hapus Order
+                    </button>
+                  </div>
+                )}
 
                 <p className="text-xs text-[#0A0A0B]/80 bg-[#F7F7F5] p-3.5 rounded-2xl leading-relaxed">
                   {selectedOrder.brief}
@@ -1811,6 +1876,92 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
           await refreshAll();
         }}
       />
+
+      <EditOrderModal
+        order={editingOrder}
+        workers={settingsData?.workers || []}
+        onClose={() => setEditingOrder(null)}
+        onSaved={async (orderNum) => {
+          notify('ok', `Koreksi order ${orderNum} berhasil disimpan & invoice tersinkron!`);
+          await refreshAll();
+        }}
+      />
+
+      {/* Delete Order Confirmation Modal */}
+      {deletingOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !deletingLoading && setDeletingOrder(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-black/10 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-display font-bold text-[#0A0A0B]">Hapus Order Permanen?</h3>
+                <p className="text-xs text-[#737373] mt-0.5 leading-relaxed">
+                  Anda akan menghapus pesanan berikut beserta invoice, kontrak, dan berkas terkaitnya:
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] space-y-1 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-mono font-bold text-[#7C3AED]">{deletingOrder.order_number}</span>
+                <span className="font-bold text-[#0A0A0B]">{formatIDR(deletingOrder.final_amount)}</span>
+              </div>
+              <p className="font-bold text-[#0A0A0B]">{deletingOrder.package_name}</p>
+              <p className="text-[#737373]">Klien: {deletingOrder.client_name}</p>
+            </div>
+
+            <p className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200/70 p-3 rounded-xl leading-relaxed">
+              Tindakan ini tidak dapat dibatalkan. Penghapusan tetap tercatat permanen di <strong>Jejak Audit</strong>.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deletingLoading}
+                onClick={() => setDeletingOrder(null)}
+                className="px-4 py-2.5 rounded-xl bg-[#F7F7F5] text-[#52525B] text-xs font-semibold hover:bg-zinc-200 transition"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingLoading}
+                onClick={async () => {
+                  setDeletingLoading(true);
+                  try {
+                    const num = deletingOrder.order_number;
+                    await api.deleteOrder(deletingOrder.id);
+                    if (selectedOrder?.id === deletingOrder.id) {
+                      setSelectedOrder(null);
+                    }
+                    setDeletingOrder(null);
+                    notify('ok', `Order ${num} berhasil dihapus permanen.`);
+                    await refreshAll();
+                  } catch (err) {
+                    notify('err', err instanceof Error ? err.message : 'Gagal menghapus order.');
+                  } finally {
+                    setDeletingLoading(false);
+                  }
+                }}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md disabled:opacity-60 transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{deletingLoading ? 'Menghapus...' : 'Ya, Hapus Permanen'}</span>
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 };

@@ -155,7 +155,10 @@ export const api = {
   getOrders: () => apiFetch<{ orders: OrderRecord[] }>('/api/orders'),
 
   updateOrder: (id: string, payload: Record<string, unknown>) =>
-    apiFetch<{ ok: boolean }>(`/api/orders/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+    apiFetch<{ ok: boolean; order?: OrderRecord }>(`/api/orders/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  deleteOrder: (id: string) =>
+    apiFetch<{ ok: boolean; deleted_order_number: string }>(`/api/orders/${id}`, { method: 'DELETE' }),
 
   toggleSopCheck: (orderId: string, checkId: string) =>
     apiFetch<{ ok: boolean; is_done: number }>(`/api/orders/${orderId}/sop/${checkId}/toggle`, { method: 'POST' }),
