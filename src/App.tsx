@@ -33,6 +33,7 @@ export function App() {
     if (trackParam) {
       setTrackOrderNumber(trackParam.trim());
       setView('track');
+      window.history.replaceState({}, '', window.location.pathname);
     }
     const handler = (e: Event) => {
       e.preventDefault();
