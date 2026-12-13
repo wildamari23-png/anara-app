@@ -22,6 +22,7 @@ import {
   Ban,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { downloadContractPdf } from '../lib/contractPdf';
 import { prepareFileForUpload } from '../lib/fileUpload';
 import { ContractItem, OrderLineItem, OrderRecord, PublicInfo } from '../lib/types';
 import {
@@ -891,12 +892,21 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                             <div className="font-mono text-xs font-bold text-[#0A0A0B]">{ct.contract_number}</div>
                             <div className="text-xs text-[#737373]">{ct.template_name}</div>
                           </div>
-                          <button
-                            onClick={() => setPreviewContract({ ...ct, signature: sig || null })}
-                            className="px-3 py-1.5 rounded-full bg-white border border-black/10 text-xs font-semibold hover:bg-zinc-50 transition"
-                          >
-                            Baca PDF
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              onClick={() => setPreviewContract({ ...ct, signature: sig || null })}
+                              className="px-3 py-1.5 rounded-full bg-white border border-black/10 text-xs font-semibold hover:bg-zinc-50 transition"
+                            >
+                              Baca Kontrak
+                            </button>
+                            <button
+                              onClick={() => downloadContractPdf({ ...ct, signature: sig || null })}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 active:scale-95 transition"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download PDF</span>
+                            </button>
+                          </div>
                         </div>
 
                         {ct.status === 'signed' && sig ? (

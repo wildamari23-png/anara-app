@@ -19,6 +19,7 @@
   "dependencies": {
     "framer-motion": "^12.6.0",
     "hono": "^4.7.6",
+    "jspdf": "^4.2.1",
     "lucide-react": "^0.487.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

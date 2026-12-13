@@ -34,6 +34,7 @@ import {
   Handshake,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { downloadContractPdf } from '../lib/contractPdf';
 import { prepareFileForUpload } from '../lib/fileUpload';
 import { enableBackgroundPushNotifications, getPushEnvironmentInfo } from '../lib/push';
 import {
@@ -1676,13 +1677,29 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                     <p className="text-[11px] text-[#737373]">Dibuat oleh {ct.created_by}</p>
                   </div>
 
-                  <button
-                    onClick={() => setPreviewContract(ct)}
-                    className="self-start sm:self-center inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 transition shrink-0"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Buka / Cetak PDF</span>
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                    <button
+                      onClick={() => setPreviewContract(ct)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-black/10 text-[#0A0A0B] text-xs font-semibold hover:bg-zinc-100 transition"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Pratinjau</span>
+                    </button>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await downloadContractPdf(ct);
+                          notify('ok', `PDF Kontrak ${ct.contract_number} berhasil diunduh.`);
+                        } catch {
+                          notify('err', 'Gagal mengunduh file PDF kontrak.');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-aura-gradient text-white text-xs font-semibold hover:opacity-95 active:scale-95 transition shadow-sm shadow-[#7C3AED]/20"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download PDF</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

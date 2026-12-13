@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Printer, CheckCircle2, ShieldCheck, FileText, AlertCircle, MessageCircle } from 'lucide-react';
+import { X, Printer, Download, Loader2, CheckCircle2, ShieldCheck, FileText, AlertCircle, MessageCircle } from 'lucide-react';
 import { ContractItem } from '../lib/types';
 import { OFFICIAL_ADDRESS, OFFICIAL_WA_DISPLAY, buildWhatsAppLink } from '../lib/format';
+import { downloadContractPdf, parseContractSections } from '../lib/contractPdf';
 
 interface ContractDocumentModalProps {
   contract: ContractItem | null;
@@ -58,40 +59,9 @@ function renderHighlightedInline(text: string): React.ReactNode[] {
   });
 }
 
-function parseContractSections(bodyText: string): Array<{ heading: string | null; lines: string[] }> {
-  const rawLines = bodyText.replace(/\\n/g, '\n').split('\n');
-  const sections: Array<{ heading: string | null; lines: string[] }> = [];
-  let current: { heading: string | null; lines: string[] } = { heading: null, lines: [] };
-
-  for (const raw of rawLines) {
-    const line = raw.trim();
-    if (!line) continue;
-
-    if (line.startsWith('## ')) {
-      if (current.heading || current.lines.length) sections.push(current);
-      current = { heading: line.replace(/^##\s+/, ''), lines: [] };
-    } else if (/^(?:PASAL\s+\d+|KETENTUAN\s+KHUSUS|\d+\.\s+[A-Z\s&/()-]{4,}:?)/.test(line) && !line.startsWith('-')) {
-      // Legacy heading support
-      const colonIdx = line.indexOf(':');
-      if (colonIdx > 0 && colonIdx < 52 && line.length > colonIdx + 4) {
-        if (current.heading || current.lines.length) sections.push(current);
-        current = {
-          heading: line.slice(0, colonIdx).trim(),
-          lines: [line.slice(colonIdx + 1).trim()],
-        };
-      } else {
-        if (current.heading || current.lines.length) sections.push(current);
-        current = { heading: line.replace(/:$/, ''), lines: [] };
-      }
-    } else {
-      current.lines.push(line);
-    }
-  }
-  if (current.heading || current.lines.length) sections.push(current);
-  return sections;
-}
-
 export const ContractDocumentModal: React.FC<ContractDocumentModalProps> = ({ contract, onClose }) => {
+  const [downloading, setDownloading] = useState(false);
+
   if (!contract) return null;
 
   const parsedFields: Record<string, string> =
@@ -123,6 +93,19 @@ export const ContractDocumentModal: React.FC<ContractDocumentModalProps> = ({ co
   const pelunasanLabel = parsedFields.sisa_pelunasan || null;
   const clientLabel = parsedFields.pihak_kedua || parsedFields.nama_klien || parsedFields.client_name || parsedFields.nama || 'Pihak Kedua';
   const tenggatLabel = parsedFields.tenggat || parsedFields.tanggal_mulai || parsedFields.fase_berjalan || null;
+
+  const handleDownloadPdf = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      await downloadContractPdf(contract);
+    } catch (err) {
+      console.error('Gagal mengunduh PDF kontrak:', err);
+      alert('Gagal membuat file PDF. Silakan coba lagi.');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const handlePrint = () => window.print();
 
@@ -173,11 +156,20 @@ export const ContractDocumentModal: React.FC<ContractDocumentModalProps> = ({ co
                 <span>Kirim WA</span>
               </a>
               <button
+                onClick={handleDownloadPdf}
+                disabled={downloading}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-aura-gradient text-white text-xs font-semibold hover:opacity-95 active:scale-95 transition shadow-sm shadow-[#7C3AED]/20 disabled:opacity-60"
+              >
+                {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                <span>{downloading ? 'Membuat PDF...' : 'Download PDF'}</span>
+              </button>
+              <button
                 onClick={handlePrint}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 active:scale-95 transition"
+                className="hidden sm:inline-flex items-center justify-center p-2 rounded-full bg-zinc-100 text-[#0A0A0B] hover:bg-zinc-200 active:scale-95 transition"
+                title="Cetak ke Printer"
+                aria-label="Cetak ke Printer"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Simpan PDF</span>
               </button>
               <button
                 onClick={onClose}
