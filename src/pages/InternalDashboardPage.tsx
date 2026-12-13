@@ -202,6 +202,11 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
         const med = await api.getMediaCalendar();
         setMediaItems(med.items);
       }
+
+      if (user.role === 'social_admin') {
+        const pkgRes = await api.getPackages();
+        setSettingsData({ settings: {}, packages: pkgRes.packages, workers: [] });
+      }
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Gagal memuat data dasbor.');
     }
@@ -238,6 +243,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   }
 
   const isExecutive = user.role === 'owner' || user.role === 'partner';
+  const canManageOrders = isExecutive || user.role === 'social_admin';
 
   const tabs: Array<{ id: InternalTab; label: string; icon: React.ReactNode; show: boolean }> = [
     { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard className="w-4 h-4" />, show: true },
@@ -245,8 +251,8 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
     { id: 'invoices', label: 'Invoice', icon: <ReceiptText className="w-4 h-4" />, show: isExecutive },
     { id: 'contracts', label: '8 Kontrak', icon: <FileSignature className="w-4 h-4" />, show: isExecutive },
     { id: 'finance', label: 'Keuangan', icon: <Wallet className="w-4 h-4" />, show: isExecutive },
-    { id: 'automation', label: 'Automasi & Medsos', icon: <Zap className="w-4 h-4" />, show: isExecutive || user.role === 'social_admin' },
-    { id: 'settings', label: user.role === 'owner' ? 'Setup & User' : 'Akun & Audit', icon: <Settings className="w-4 h-4" />, show: true },
+    { id: 'automation', label: user.role === 'social_admin' ? 'Kalender Medsos' : 'Automasi & Medsos', icon: <Zap className="w-4 h-4" />, show: isExecutive || user.role === 'social_admin' },
+    { id: 'settings', label: user.role === 'owner' ? 'Setup & User' : user.role === 'social_admin' ? 'Paket & Layanan' : 'Akun & Audit', icon: <Settings className="w-4 h-4" />, show: true },
   ];
 
   const handleEnablePush = async () => {
@@ -640,7 +646,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                 Pilih kartu order untuk mengelola tahap SOP, checklist, unggah file nyata, dan konfirmasi bayar QRIS.
               </p>
             </div>
-            {isExecutive && (
+            {canManageOrders && (
               <button
                 onClick={() => setManualOrderOpen(true)}
                 className="self-start sm:self-center inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-aura-gradient text-white text-xs font-semibold shadow-md shadow-[#7C3AED]/20 hover:opacity-95 active:scale-95 transition"
@@ -817,9 +823,8 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                   {selectedOrder.brief}
                 </p>
 
-                {/* Per-Item Negotiation Review Panel (Owner / Partner / Worker) */}
-                {user.role !== 'social_admin' &&
-                  !(Number(selectedOrder.is_fully_paid) === 1 && selectedOrder.status === 'selesai') &&
+                {/* Per-Item Negotiation Review Panel (Owner / Partner / Worker / Admin Medsos & WA) */}
+                {!(Number(selectedOrder.is_fully_paid) === 1 && selectedOrder.status === 'selesai') &&
                   (() => {
                     let parsedItems: OrderLineItem[] = [];
                     try {
@@ -888,7 +893,20 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                                   </span>
                                 </div>
 
-                                {st !== 'agreed' && (
+                                {st === 'approved' && (
+                                  <div className="pt-1.5 border-t border-black/[0.05] text-[11px] font-semibold text-[#0F9D76] flex items-center gap-1.5">
+                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Sudah Disetujui — Menunggu klien klik tombol Setuju di halamannya.</span>
+                                  </div>
+                                )}
+
+                                {st === 'countered' && (
+                                  <div className="pt-1.5 border-t border-black/[0.05] text-[11px] font-semibold text-amber-700">
+                                    Penawaran balik {formatIDR(Number(it.worker_offer || 0))} sudah dikirim — Menunggu respon klien.
+                                  </div>
+                                )}
+
+                                {st === 'pending_review' && (
                                   <div className="space-y-2 pt-1.5 border-t border-black/[0.05]">
                                     <div className="grid grid-cols-2 gap-1.5">
                                       <button
@@ -1002,11 +1020,10 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                     );
                   })()}
 
-                {/* Status Mover */}
-                {user.role !== 'social_admin' && (
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#0A0A0B] mb-1.5">Tahap SOP Kanban</label>
-                    <select
+                {/* Status Mover (Owner / Partner / Worker / Admin Medsos) */}
+                <div>
+                  <label className="block text-[11px] font-bold text-[#0A0A0B] mb-1.5">Tahap SOP Kanban</label>
+                  <select
                       value={selectedOrder.status}
                       disabled={Number(selectedOrder.is_fully_paid) === 1 && selectedOrder.status === 'selesai'}
                       onChange={async (e) => {
@@ -1024,10 +1041,9 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                         <option key={st} value={st}>
                           {ORDER_STATUS_META[st].label}
                         </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                    ))}
+                  </select>
+                </div>
 
                 {/* Payment Confirmation Controls (Strictly Manager Keuangan / partner!) */}
                 {isExecutive && (
@@ -1126,8 +1142,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                 </div>
 
                 {/* Real File Upload & Files List */}
-                {user.role !== 'social_admin' && (
-                  <div className="pt-3 border-t border-black/[0.06] space-y-3">
+                <div className="pt-3 border-t border-black/[0.06] space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-[#0A0A0B]">
                         Upload & Berkas Order ({(selectedOrder.files || []).length})
@@ -1274,9 +1289,8 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                       </button>
                     </div>
                   </div>
-                )}
 
-                {isExecutive && (
+                {canManageOrders && (
                   <a
                     href={buildWhatsAppLink(
                       `Halo ${selectedOrder.client_name}, pembaruan untuk pesanan ${selectedOrder.order_number} (${selectedOrder.package_name}): status saat ini ${ORDER_STATUS_META[selectedOrder.status]?.label}. — Tim ANARA (${OFFICIAL_WA_DISPLAY})`

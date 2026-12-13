@@ -333,6 +333,8 @@ export const api = {
   updatePackage: (id: string, payload: Record<string, unknown>) =>
     apiFetch<{ ok: boolean }>(`/api/packages/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
+  getPackages: () => apiFetch<{ packages: PackageItem[] }>('/api/packages'),
+
   createPackage: (payload: {
     unit: 'studio' | 'edukasi' | 'tech';
     name: string;

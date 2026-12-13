@@ -52,7 +52,10 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
   onRefresh,
 }) => {
   const isOwner = user.role === 'owner';
-  const [subTab, setSubTab] = useState<'users' | 'setup' | 'gateway' | 'packages' | 'security'>(isOwner ? 'users' : 'security');
+  const canManagePackages = user.role === 'owner' || user.role === 'social_admin';
+  const [subTab, setSubTab] = useState<'users' | 'setup' | 'gateway' | 'packages' | 'security'>(
+    isOwner ? 'users' : canManagePackages ? 'packages' : 'security'
+  );
 
   // Payment Gateway config state
   const [pgProvider, setPgProvider] = useState(settings.pg_provider || 'manual');
@@ -215,16 +218,18 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
               <CreditCard className="w-4 h-4" />
               <span>Payment & Email</span>
             </button>
-            <button
-              onClick={() => setSubTab('packages')}
-              className={`px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap transition ${
-                subTab === 'packages' ? 'bg-[#0A0A0B] text-white' : 'bg-white border border-black/[0.07] text-[#737373]'
-              }`}
-            >
-              <Package className="w-4 h-4" />
-              <span>Paket & Harga Katalog ({packages.length})</span>
-            </button>
           </>
+        )}
+        {canManagePackages && (
+          <button
+            onClick={() => setSubTab('packages')}
+            className={`px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap transition ${
+              subTab === 'packages' ? 'bg-[#0A0A0B] text-white' : 'bg-white border border-black/[0.07] text-[#737373]'
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>Paket & Daftar Layanan ({packages.length})</span>
+          </button>
         )}
         <button
           onClick={() => setSubTab('security')}
@@ -1082,9 +1087,9 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
       )}
 
       {/* ============================================================
-          3. KELOLA PAKET & HARGA KATALOG RESMI (OWNER ONLY)
+          3. KELOLA PAKET & HARGA KATALOG RESMI (OWNER & ADMIN MEDSOS)
          ============================================================ */}
-      {subTab === 'packages' && isOwner && (
+      {subTab === 'packages' && canManagePackages && (
         <div className="space-y-6">
           {/* Edit Existing Packages */}
           <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
