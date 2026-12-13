@@ -55,6 +55,16 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string; paid_at: string | null }>;
     payments: Array<{ id: string; invoice_id: string; payer_name: string; amount: number; transfer_ref: string | null; status: string; created_at: string }>;
     files: Array<{ id: string; file_category: string; file_name: string; file_url: string | null; file_size_kb: number; is_locked?: boolean; is_edu_confidential: number }>;
+    linked_orders?: Array<{
+      order: OrderRecord;
+      events: Array<{ id: string; title: string; description: string | null; actor_name: string; created_at: string }>;
+      sop_checks: Array<{ id: string; sop_code: string; label: string; is_done: number; checked_by: string | null }>;
+      contracts: ContractItem[];
+      signatures: Array<{ id: string; contract_id: string; signer_name: string; ip_address: string; signed_at: string; doc_hash: string }>;
+      invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string; paid_at: string | null }>;
+      payments: Array<{ id: string; invoice_id: string; payer_name: string; amount: number; transfer_ref: string | null; status: string; created_at: string }>;
+      files: Array<{ id: string; file_category: string; file_name: string; file_url: string | null; file_size_kb: number; is_locked?: boolean; is_edu_confidential: number }>;
+    }>;
     paymentInfo: PublicInfo & { gatewayProvider?: string };
   } | null>(null);
 
@@ -432,6 +442,94 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
 
       {data && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+          {/* Unified Multi-PJ Order Switcher — Client Sees ALL Split Orders in ONE Place! */}
+          {data.linked_orders && data.linked_orders.length > 1 && (() => {
+            const combinedTotal = data.linked_orders.reduce(
+              (sum, lo) => (lo.order.status === 'dibatalkan' ? sum : sum + Number(lo.order.final_amount || 0)),
+              0
+            );
+            return (
+              <div className="bg-gradient-to-br from-[#0A0A0B] to-zinc-900 text-white rounded-3xl p-5 sm:p-6 shadow-lg space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-label text-violet-300 font-bold">
+                      PESANAN TERPADU ({data.linked_orders.length} UNIT DALAM 1 CHECKOUT)
+                    </span>
+                    <h2 className="text-base sm:text-lg font-display font-bold mt-0.5">
+                      Seluruh Paket Pesanan Anda dalam Satu Halaman
+                    </h2>
+                    <p className="text-[11px] text-zinc-400">
+                      Setiap unit ditangani langsung oleh Penanggung Jawabnya masing-masing. Klik kartu unit di bawah untuk melihat negosiasi, kontrak, atau pembayarannya tanpa pindah halaman.
+                    </p>
+                  </div>
+                  <div className="sm:text-right shrink-0">
+                    <span className="text-[10px] text-zinc-400 block">TOTAL GABUNGAN AKTIF</span>
+                    <span className="text-xl font-display font-bold text-emerald-400">{formatIDR(combinedTotal)}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {data.linked_orders.map((lo) => {
+                    const isCurrent = lo.order.order_number === data.order.order_number;
+                    const meta = UNIT_META[lo.order.unit];
+                    const stMeta = ORDER_STATUS_META[lo.order.status];
+                    return (
+                      <button
+                        key={lo.order.id}
+                        type="button"
+                        onClick={() => {
+                          setQuery(lo.order.order_number);
+                          setData((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  order: lo.order,
+                                  events: lo.events,
+                                  sop_checks: lo.sop_checks,
+                                  contracts: lo.contracts,
+                                  signatures: lo.signatures,
+                                  invoices: lo.invoices,
+                                  payments: lo.payments,
+                                  files: lo.files,
+                                }
+                              : prev
+                          );
+                        }}
+                        className={`text-left p-3.5 rounded-2xl border transition space-y-1.5 ${
+                          isCurrent
+                            ? 'bg-white text-[#0A0A0B] border-white shadow-md ring-2 ring-[#7C3AED]/40'
+                            : 'bg-white/10 text-white border-white/15 hover:bg-white/15'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`font-mono text-[11px] font-bold ${isCurrent ? 'text-[#7C3AED]' : 'text-violet-300'}`}>
+                            {lo.order.order_number}
+                          </span>
+                          <span
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                            style={{
+                              backgroundColor: isCurrent ? `${meta.color}18` : 'rgba(255,255,255,0.14)',
+                              color: isCurrent ? meta.color : '#fff',
+                            }}
+                          >
+                            {meta.name}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold line-clamp-1">{lo.order.package_name}</p>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className={isCurrent ? 'text-[#52525B]' : 'text-zinc-300'}>
+                            {stMeta?.label} · PJ: {lo.order.assignee_name.split(' ').slice(0, 2).join(' ')}
+                          </span>
+                          <span className="font-display font-bold">{formatIDR(lo.order.final_amount)}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Order Summary Card */}
           <div className="bg-white rounded-3xl p-6 border border-black/[0.06] shadow-xs space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">

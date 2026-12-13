@@ -38,7 +38,7 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ order, workers, 
     setFinalAmount(String(order.final_amount ?? 0));
     setDpScheme(order.dp_scheme || '100/0');
     setDeadline(order.deadline || '');
-    setAssigneeName(order.assignee_name || 'M. Wilda Alfiansyah, A.Md.Kes.');
+    setAssigneeName(order.assignee_name || 'M. Wilda Alfiansyah');
     setReferralBy(order.referral_by || '');
     setStatus(order.status || 'masuk_brief');
     setBrief(order.brief || '');
@@ -56,7 +56,7 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ order, workers, 
 
   const assigneeOptions = Array.from(
     new Set([
-      'M. Wilda Alfiansyah, A.Md.Kes.',
+      'M. Wilda Alfiansyah',
       'M. Fadilah Alkadri',
       ...workers.map((w) => w.name),
       ...(order?.assignee_name ? [order.assignee_name] : []),

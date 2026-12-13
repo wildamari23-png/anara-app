@@ -1752,7 +1752,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
             {financeSubTab === 'income' && (
               <FinanceMonitorPanel
                 activePhase={financeData.activePhase}
-                ownerName={financeData.ownerName || 'M. Wilda Alfiansyah, A.Md.Kes.'}
+                ownerName={financeData.ownerName || 'M. Wilda Alfiansyah'}
                 partnerName={financeData.partnerName || 'M. Fadilah Alkadri'}
                 emergencyCap={financeData.emergencyCap || 5000000}
                 splits={financeData.splits}
@@ -1767,7 +1767,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                 expenses={financeData.expenses || []}
                 splits={financeData.splits}
                 workers={financeData.workers || []}
-                ownerName={financeData.ownerName || 'M. Wilda Alfiansyah, A.Md.Kes.'}
+                ownerName={financeData.ownerName || 'M. Wilda Alfiansyah'}
                 partnerName={financeData.partnerName || 'M. Fadilah Alkadri'}
                 onNotify={notify}
                 onRefresh={refreshAll}

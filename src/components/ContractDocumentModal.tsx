@@ -274,7 +274,7 @@ export const ContractDocumentModal: React.FC<ContractDocumentModalProps> = ({ co
                 <div className="p-4 rounded-2xl border border-black/[0.08] bg-white">
                   <span className="text-[10px] font-label text-[#7C3AED] font-bold">PIHAK PERTAMA</span>
                   <p className="font-bold text-sm text-[#0A0A0B] mt-1">ANARA — Beyond Value</p>
-                  <p className="text-[#737373] mt-0.5">Pemilik: <strong className="text-[#0A0A0B]">M. Wilda Alfiansyah, A.Md.Kes.</strong></p>
+                  <p className="text-[#737373] mt-0.5">Pemilik: <strong className="text-[#0A0A0B]">M. Wilda Alfiansyah</strong></p>
                   <p className="text-[#737373]">Mitra Keuangan: <strong className="text-[#0A0A0B]">M. Fadilah Alkadri</strong></p>
                   <p className="text-[#737373]">WhatsApp Resmi: <strong className="text-[#0A0A0B]">{OFFICIAL_WA_DISPLAY}</strong></p>
                 </div>
@@ -373,7 +373,7 @@ export const ContractDocumentModal: React.FC<ContractDocumentModalProps> = ({ co
                     <div className="text-[11px] font-bold text-[#737373]">PIHAK PERTAMA · ANARA</div>
                     <div className="text-[10px] text-[#737373] italic">Terverifikasi Sistem ANARA</div>
                     <div>
-                      <p className="text-xs font-bold text-[#0A0A0B] underline">M. Wilda Alfiansyah, A.Md.Kes.</p>
+                      <p className="text-xs font-bold text-[#0A0A0B] underline">M. Wilda Alfiansyah</p>
                       <p className="text-[10px] text-[#737373]">Pemilik ANARA</p>
                     </div>
                   </div>

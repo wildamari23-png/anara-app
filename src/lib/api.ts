@@ -86,6 +86,16 @@ export const api = {
       invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string; paid_at: string | null }>;
       payments: Array<{ id: string; invoice_id: string; payer_name: string; amount: number; transfer_ref: string | null; status: string; created_at: string }>;
       files: Array<{ id: string; file_category: string; file_name: string; file_url: string | null; file_size_kb: number; is_locked?: boolean; is_edu_confidential: number }>;
+      linked_orders?: Array<{
+        order: OrderRecord;
+        events: Array<{ id: string; title: string; description: string | null; actor_name: string; created_at: string }>;
+        sop_checks: Array<{ id: string; sop_code: string; label: string; is_done: number; checked_by: string | null }>;
+        contracts: ContractItem[];
+        signatures: Array<{ id: string; contract_id: string; signer_name: string; ip_address: string; signed_at: string; doc_hash: string }>;
+        invoices: Array<{ id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string; paid_at: string | null }>;
+        payments: Array<{ id: string; invoice_id: string; payer_name: string; amount: number; transfer_ref: string | null; status: string; created_at: string }>;
+        files: Array<{ id: string; file_category: string; file_name: string; file_url: string | null; file_size_kb: number; is_locked?: boolean; is_edu_confidential: number }>;
+      }>;
       paymentInfo: PublicInfo;
     }>(`/api/public/orders/${encodeURIComponent(orderNumber)}`),
 

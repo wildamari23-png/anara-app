@@ -463,7 +463,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               <span>WhatsApp Resmi: {OFFICIAL_WA_DISPLAY}</span>
             </a>
             <p className="text-[11px] text-zinc-500">
-              Pemilik: M. Wilda Alfiansyah, A.Md.Kes. · Mitra Pengelola: M. Fadilah Alkadri
+              ANARA · Beyond Value · Studio · Edukasi · Tech
             </p>
           </div>
         </div>

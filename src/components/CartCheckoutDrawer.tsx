@@ -135,12 +135,9 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       });
 
       onClearCart();
-      if (res.split_by_pj && res.orders && res.orders.length > 1) {
-        setSplitOrders(res.orders);
-      } else {
-        onClose();
-        onGoTrack(res.order.order_number);
-      }
+      onClose();
+      // Langsung masuk ke 1 tampilan pesanan terpadu (otomatis menampilkan semua paket walaupun beda PJ!)
+      onGoTrack(res.order.order_number);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim pengajuan pesanan & negosiasi.');
     } finally {
@@ -273,12 +270,12 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                     </div>
                   </div>
 
-                  {/* Auto-Split by PJ Banner when mixing different PJs */}
+                  {/* Unified Multi-Unit Info Banner (no personal names on public cart) */}
                   {willSplitByPj && (
                     <div className="p-3.5 rounded-2xl bg-[#0F9D76]/[0.08] border border-[#0F9D76]/30 text-[11px] text-[#0A0A0B] flex items-start gap-2.5 leading-relaxed">
                       <Users className="w-4 h-4 text-[#0F9D76] shrink-0 mt-0.5" />
                       <div>
-                        <strong className="text-[#0F9D76]">Otomatis Terpecah per Penanggung Jawab (PJ):</strong> Karena keranjang berisi unit dengan PJ berbeda, pesanan otomatis dipecah menjadi <strong>2 nomor order terpisah</strong> — <strong>Studio/Tech → M. Wilda Alfiansyah</strong> &amp; <strong>Edukasi → M. Fadilah Alkadri</strong> (masing-masing bisa dinego atau dibatalkan terpisah!).
+                        <strong className="text-[#0F9D76]">Tampilan Satu Pintu untuk Lintas Unit:</strong> Pesanan Anda otomatis diteruskan ke masing-masing tim unit terkait, namun Anda tetap bisa memantau, bernegosiasi, &amp; menyelesaikan seluruh pesanan Anda dalam <strong>1 halaman pelacakan terpadu</strong>.
                       </div>
                     </div>
                   )}

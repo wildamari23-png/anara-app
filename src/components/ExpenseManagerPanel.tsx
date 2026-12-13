@@ -2,9 +2,11 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDownRight,
   Calendar,
+  CheckCircle2,
   FileText,
   PlusCircle,
   Printer,
+  Sparkles,
   Trash2,
   Users,
   Wallet,
@@ -14,6 +16,7 @@ import { ExpenseCategory, ExpenseRecord, FinanceSplit } from '../lib/types';
 import { formatIDR } from '../lib/format';
 import { EXPENSE_CATEGORY_META, ExpenseReportModal } from './ExpenseReportModal';
 import { SmartSelect } from './SmartSelect';
+import { RecipientCombobox, RecipientOption } from './RecipientCombobox';
 
 interface ExpenseManagerPanelProps {
   expenses: ExpenseRecord[];
@@ -32,6 +35,10 @@ function getTodayWib(): { date: string; month: string; year: string } {
   return { date: iso.slice(0, 10), month: iso.slice(0, 7), year: iso.slice(0, 4) };
 }
 
+function norm(s: string): string {
+  return (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
   expenses,
   splits,
@@ -44,7 +51,7 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
   const today = useMemo(() => getTodayWib(), []);
 
   // Input Form state
-  const [category, setCategory] = useState<ExpenseCategory>('operasional');
+  const [category, setCategory] = useState<ExpenseCategory>('gaji_worker');
   const [expenseDate, setExpenseDate] = useState(today.date);
   const [recipientName, setRecipientName] = useState('');
   const [title, setTitle] = useState('');
@@ -72,25 +79,269 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
     return Array.from(yrs).sort((a, b) => b.localeCompare(a));
   }, [expenses, today.year, filterYear]);
 
-  // Quick preset handler when clicking a category button
+  // =========================================================================
+  // REAL-TIME AUTO-CALCULATED UNPAID BALANCES (HAK TERKUMPUL - SUDAH DIBAYAR)
+  // =========================================================================
+  const unpaidPayables = useMemo(() => {
+    // 1) Owner 60% Profit Share
+    const ownerEarned = splits.reduce((s, x) => s + Number(x.owner_profit_60 || 0), 0);
+    const ownerPaid = expenses
+      .filter((e) => e.category === 'bagi_hasil_pemilik')
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+    const ownerUnpaid = Math.max(0, ownerEarned - ownerPaid);
+
+    // 2) Partner 40% Profit Share
+    const partnerEarned = splits.reduce((s, x) => s + Number(x.partner_profit_40 || 0), 0);
+    const partnerPaid = expenses
+      .filter((e) => e.category === 'bagi_hasil_mitra')
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+    const partnerUnpaid = Math.max(0, partnerEarned - partnerPaid);
+
+    // 3) Per-Worker Execution Honor (grouped by assignee_name across all splits + workers)
+    const workerMap = new Map<string, { name: string; roleLabel: string; earned: number; paid: number }>();
+    for (const sp of splits) {
+      const n = sp.assignee_name || 'Tanpa Nama';
+      const k = norm(n);
+      const cur = workerMap.get(k) || {
+        name: n,
+        roleLabel: norm(n).includes('wilda')
+          ? 'Pemilik (Pelaksana)'
+          : norm(n).includes('fadilah')
+          ? 'Mitra / Keuangan (Pelaksana)'
+          : 'Pekerja / Tim',
+        earned: 0,
+        paid: 0,
+      };
+      cur.earned += Number(sp.worker_amount || 0);
+      workerMap.set(k, cur);
+    }
+    for (const w of workers) {
+      if (w.role_type === 'social_admin') continue;
+      const k = norm(w.name);
+      if (!workerMap.has(k)) {
+        workerMap.set(k, {
+          name: w.name,
+          roleLabel: `Worker · ${w.specialty_unit.toUpperCase()}`,
+          earned: 0,
+          paid: 0,
+        });
+      }
+    }
+    for (const exp of expenses) {
+      if (exp.category !== 'gaji_worker') continue;
+      const k = norm(exp.recipient_name);
+      const cur = workerMap.get(k);
+      if (cur) cur.paid += Number(exp.amount || 0);
+    }
+
+    const workerItems: RecipientOption[] = Array.from(workerMap.values())
+      .map((w, i) => ({
+        id: `worker-${i}-${norm(w.name)}`,
+        name: w.name,
+        roleLabel: w.roleLabel,
+        accentColor: '#2563EB',
+        earnedTotal: w.earned,
+        paidTotal: w.paid,
+        unpaidAmount: Math.max(0, w.earned - w.paid),
+        categoryHint: 'gaji_worker',
+      }))
+      .sort((a, b) => b.unpaidAmount - a.unpaidAmount);
+
+    // 4) Admin Media Sosial & WA (Monthly fixed salary Fase 1 Rp750.000 — paid every month even if 0 orders!)
+    const adminList = workers.filter((w) => w.role_type === 'social_admin');
+    const adminBaseList =
+      adminList.length > 0
+        ? adminList.map((a) => ({ name: a.name, rate: Number(a.honor_rate || 750000) }))
+        : [{ name: 'Admin Media Sosial & WA', rate: 750000 }];
+
+    const adminItems: RecipientOption[] = adminBaseList.map((a, i) => {
+      const paidThisMonth = expenses
+        .filter(
+          (e) =>
+            e.category === 'gaji_admin' &&
+            (e.expense_date || '').startsWith(today.month) &&
+            (norm(e.recipient_name) === norm(a.name) || adminBaseList.length === 1)
+        )
+        .reduce((s, e) => s + Number(e.amount || 0), 0);
+      return {
+        id: `admin-${i}-${norm(a.name)}`,
+        name: a.name,
+        roleLabel: `Admin Medsos & WA · Bulan ${today.month}`,
+        accentColor: '#7C3AED',
+        earnedTotal: a.rate,
+        paidTotal: paidThisMonth,
+        unpaidAmount: Math.max(0, a.rate - paidThisMonth),
+        categoryHint: 'gaji_admin',
+      };
+    });
+
+    // 5) Referral Commissions
+    const refMap = new Map<string, { name: string; earned: number; paid: number }>();
+    for (const sp of splits) {
+      if (!sp.referral_by || !Number(sp.referral_amount)) continue;
+      const k = norm(sp.referral_by);
+      const cur = refMap.get(k) || { name: sp.referral_by, earned: 0, paid: 0 };
+      cur.earned += Number(sp.referral_amount || 0);
+      refMap.set(k, cur);
+    }
+    for (const exp of expenses) {
+      if (exp.category !== 'komisi_referral') continue;
+      const k = norm(exp.recipient_name);
+      const cur = refMap.get(k);
+      if (cur) cur.paid += Number(exp.amount || 0);
+    }
+    const referralItems: RecipientOption[] = Array.from(refMap.values()).map((r, i) => ({
+      id: `ref-${i}-${norm(r.name)}`,
+      name: r.name,
+      roleLabel: 'Komisi Referral (5%)',
+      accentColor: '#EC4899',
+      earnedTotal: r.earned,
+      paidTotal: r.paid,
+      unpaidAmount: Math.max(0, r.earned - r.paid),
+      categoryHint: 'komisi_referral',
+    }));
+
+    const ownerOption: RecipientOption = {
+      id: 'owner-60',
+      name: ownerName,
+      roleLabel: 'Pemilik Saham · Bagi Hasil 60%',
+      accentColor: '#7C3AED',
+      earnedTotal: ownerEarned,
+      paidTotal: ownerPaid,
+      unpaidAmount: ownerUnpaid,
+      categoryHint: 'bagi_hasil_pemilik',
+    };
+
+    const partnerOption: RecipientOption = {
+      id: 'partner-40',
+      name: partnerName,
+      roleLabel: 'Mitra Keuangan · Bagi Hasil 40%',
+      accentColor: '#0F9D76',
+      earnedTotal: partnerEarned,
+      paidTotal: partnerPaid,
+      unpaidAmount: partnerUnpaid,
+      categoryHint: 'bagi_hasil_mitra',
+    };
+
+    // Quick-Pay cards for EVERY unpaid balance > 0
+    const quickPayCards: Array<RecipientOption & { targetCategory: ExpenseCategory; badgeTitle: string }> = [];
+    if (ownerUnpaid > 0) {
+      quickPayCards.push({ ...ownerOption, targetCategory: 'bagi_hasil_pemilik', badgeTitle: 'Bagi Hasil 60%' });
+    }
+    if (partnerUnpaid > 0) {
+      quickPayCards.push({ ...partnerOption, targetCategory: 'bagi_hasil_mitra', badgeTitle: 'Bagi Hasil 40%' });
+    }
+    for (const w of workerItems) {
+      if (w.unpaidAmount > 0) {
+        quickPayCards.push({ ...w, targetCategory: 'gaji_worker', badgeTitle: 'Honor Worker' });
+      }
+    }
+    for (const a of adminItems) {
+      if (a.unpaidAmount > 0) {
+        quickPayCards.push({ ...a, targetCategory: 'gaji_admin', badgeTitle: 'Gaji Admin' });
+      }
+    }
+    for (const r of referralItems) {
+      if (r.unpaidAmount > 0) {
+        quickPayCards.push({ ...r, targetCategory: 'komisi_referral', badgeTitle: 'Komisi Referral' });
+      }
+    }
+
+    return {
+      ownerOption,
+      partnerOption,
+      workerItems,
+      adminItems,
+      referralItems,
+      quickPayCards,
+      totalUnpaidAll: quickPayCards.reduce((s, c) => s + c.unpaidAmount, 0),
+    };
+  }, [splits, expenses, workers, ownerName, partnerName, today.month]);
+
+  // Context-aware options for RecipientCombobox based on selected category!
+  const recipientOptionsForCategory = useMemo<RecipientOption[]>(() => {
+    if (category === 'bagi_hasil_pemilik') return [unpaidPayables.ownerOption];
+    if (category === 'bagi_hasil_mitra') return [unpaidPayables.partnerOption];
+    if (category === 'gaji_worker') return unpaidPayables.workerItems;
+    if (category === 'gaji_admin') return unpaidPayables.adminItems;
+    if (category === 'komisi_referral') {
+      return unpaidPayables.referralItems.length > 0
+        ? unpaidPayables.referralItems
+        : [unpaidPayables.ownerOption, unpaidPayables.partnerOption];
+    }
+    // Operational / Tools / Darurat / Lainnya -> show team + common operational vendors
+    return [
+      unpaidPayables.ownerOption,
+      unpaidPayables.partnerOption,
+      ...unpaidPayables.workerItems.filter(
+        (w) => norm(w.name) !== norm(ownerName) && norm(w.name) !== norm(partnerName)
+      ),
+      {
+        id: 'vendor-internet',
+        name: 'Internet / WiFi & Pulsa Operasional',
+        roleLabel: 'Vendor Operasional',
+        accentColor: '#F59E0B',
+        earnedTotal: 0,
+        paidTotal: 0,
+        unpaidAmount: 0,
+      },
+      {
+        id: 'vendor-tools',
+        name: 'Langganan Software / Cloud / AI Tools',
+        roleLabel: 'Vendor Tools & Software',
+        accentColor: '#06B6D4',
+        earnedTotal: 0,
+        paidTotal: 0,
+        unpaidAmount: 0,
+      },
+    ];
+  }, [category, unpaidPayables, ownerName, partnerName]);
+
+  const selectRecipientAutoFill = (cat: ExpenseCategory, opt: RecipientOption) => {
+    setCategory(cat);
+    setRecipientName(opt.name);
+    if (opt.unpaidAmount > 0) {
+      setAmount(String(opt.unpaidAmount));
+    }
+    if (cat === 'bagi_hasil_pemilik') {
+      setTitle(`Pencairan Bagi Hasil Pemilik 60% — ${opt.name}`);
+    } else if (cat === 'bagi_hasil_mitra') {
+      setTitle(`Pencairan Bagi Hasil Mitra 40% — ${opt.name}`);
+    } else if (cat === 'gaji_worker') {
+      setTitle(`Pembayaran Honor Worker — ${opt.name}`);
+    } else if (cat === 'gaji_admin') {
+      setTitle(`Gaji Bulanan Admin Medsos & WA (${today.month}) — ${opt.name}`);
+    } else if (cat === 'komisi_referral') {
+      setTitle(`Pembayaran Komisi Referral — ${opt.name}`);
+    } else {
+      setTitle(opt.name);
+    }
+  };
+
+  // Smart preset click handler: auto-picks top unpaid person & auto-calculates exact unpaid balance!
   const applyPreset = (cat: ExpenseCategory) => {
     setCategory(cat);
     if (cat === 'bagi_hasil_pemilik') {
-      setRecipientName(ownerName);
-      setTitle(`Pencairan Bagi Hasil Pemilik 60% (${filterMonth})`);
+      selectRecipientAutoFill(cat, unpaidPayables.ownerOption);
     } else if (cat === 'bagi_hasil_mitra') {
-      setRecipientName(partnerName);
-      setTitle(`Pencairan Bagi Hasil & Honor Mitra 40% (${filterMonth})`);
+      selectRecipientAutoFill(cat, unpaidPayables.partnerOption);
     } else if (cat === 'gaji_admin') {
-      const adminWorker = workers.find((w) => w.role_type === 'social_admin');
-      setRecipientName(adminWorker?.name || 'Admin Media Sosial & WA');
-      setTitle(`Gaji Bulanan Admin Medsos & WA (${filterMonth})`);
-      if (!amount) setAmount(String(adminWorker?.honor_rate || 750000));
+      const topAdmin = unpaidPayables.adminItems[0];
+      if (topAdmin) selectRecipientAutoFill(cat, topAdmin);
     } else if (cat === 'gaji_worker') {
-      const firstWorker = workers.find((w) => w.role_type !== 'social_admin') || workers[0];
-      if (firstWorker && !recipientName) setRecipientName(firstWorker.name);
-      setTitle('Pembayaran Gaji / Honor Pekerja');
-    } else if (cat === 'operasional') {
+      const topWorker = unpaidPayables.workerItems.find((w) => w.unpaidAmount > 0) || unpaidPayables.workerItems[0];
+      if (topWorker) selectRecipientAutoFill(cat, topWorker);
+    } else if (cat === 'komisi_referral') {
+      const topRef = unpaidPayables.referralItems[0];
+      if (topRef) selectRecipientAutoFill(cat, topRef);
+      else {
+        setRecipientName('');
+        setAmount('');
+        setTitle('Pembayaran Komisi Referral');
+      }
+    } else {
+      setRecipientName('');
+      setAmount('');
       setTitle('');
     }
   };
@@ -144,10 +395,6 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
   const categoryLabel =
     filterCategory === 'all' ? 'Semua Kategori' : EXPENSE_CATEGORY_META[filterCategory]?.label || filterCategory;
 
-  const recipientSuggestions = Array.from(
-    new Set([ownerName, partnerName, ...workers.map((w) => w.name)])
-  );
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = Math.round(Number(amount || 0));
@@ -169,7 +416,7 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
         order_number: orderNumber.trim() || undefined,
         amount: amt,
       });
-      onNotify('ok', `Pengeluaran ${res.expense.expense_number} (${formatIDR(amt)}) berhasil dicatat & masuk Buku Kas!`);
+      onNotify('ok', `Pengeluaran ${res.expense.expense_number} (${formatIDR(amt)}) tercatat! Sisa belum dibayar otomatis diperbarui.`);
       setTitle('');
       setAmount('');
       setReferenceNo('');
@@ -187,7 +434,7 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
     setDeletingId(exp.id);
     try {
       await api.deleteExpense(exp.id);
-      onNotify('ok', `Catatan pengeluaran ${exp.expense_number} dihapus & saldo kas disesuaikan.`);
+      onNotify('ok', `Catatan pengeluaran ${exp.expense_number} dihapus & saldo belum dibayar disesuaikan.`);
       await onRefresh();
     } catch (err) {
       onNotify('err', err instanceof Error ? err.message : 'Gagal menghapus pengeluaran.');
@@ -202,15 +449,14 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <span className="text-[10px] font-label text-rose-600 font-bold">
-            BUKU PENGELUARAN · GAJI WORKER & ADMIN · PENCAIRAN BAGI HASIL
+            BUKU PENGELUARAN · AUTO-HITUNG SISA GAJI & BAGI HASIL
           </span>
           <h2 className="text-lg font-display font-bold text-[#0A0A0B] flex items-center gap-2 mt-0.5">
             <ArrowDownRight className="w-5 h-5 text-rose-600" /> Input Pengeluaran & Laporan PDF Keuangan
           </h2>
           <p className="text-xs text-[#737373] mt-0.5">
-            Manager Keuangan (<strong>{partnerName}</strong>) & Pemilik dapat mencatat pengeluaran operasional,{' '}
-            <strong>gaji worker/admin</strong>, hingga <strong>pencairan bagi hasil saham</strong> dan mencetak{' '}
-            <strong>Laporan PDF resmi berkop Aura</strong>.
+            Nominal <strong>gaji worker, gaji admin, dan bagi hasil saham</strong> otomatis dihitung berdasarkan{' '}
+            <strong>sisa yang belum dibayarkan</strong> — cukup 1 klik untuk mengisi form!
           </p>
         </div>
 
@@ -224,10 +470,62 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
         </button>
       </div>
 
+      {/* ============================================================
+          SMART UNPAID PAYABLES BAR (1-KLIK AUTO-FILL SISA BELUM DIBAYAR!)
+         ============================================================ */}
+      <div className="p-4 rounded-3xl bg-gradient-to-br from-[#7C3AED]/[0.06] via-white to-[#0F9D76]/[0.06] border border-[#7C3AED]/20 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#7C3AED]" />
+            <span className="text-xs font-bold text-[#0A0A0B]">
+              Tagihan Gaji & Bagi Hasil Belum Dibayarkan (Auto-Hitung Real-Time)
+            </span>
+          </div>
+          <span className="text-xs font-display font-bold text-[#7C3AED]">
+            Total Kewajiban Tersisa: {formatIDR(unpaidPayables.totalUnpaidAll)}
+          </span>
+        </div>
+
+        {unpaidPayables.quickPayCards.length === 0 ? (
+          <div className="p-3 rounded-2xl bg-[#0F9D76]/10 border border-[#0F9D76]/20 text-xs font-semibold text-[#0F9D76] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>Semua hak gaji worker, gaji admin bulan ini, dan bagi hasil saham sudah LUNAS dibayarkan!</span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {unpaidPayables.quickPayCards.map((card) => (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => selectRecipientAutoFill(card.targetCategory, card)}
+                className="group text-left p-3.5 rounded-2xl bg-white border border-black/[0.08] hover:border-[#7C3AED] hover:shadow-md transition space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span
+                    className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full text-white"
+                    style={{ backgroundColor: card.accentColor }}
+                  >
+                    {card.badgeTitle}
+                  </span>
+                  <span className="text-[10px] font-bold text-[#7C3AED] group-hover:underline">Isi Otomatis →</span>
+                </div>
+                <p className="text-xs font-bold text-[#0A0A0B] truncate">{card.name}</p>
+                <div className="text-base font-display font-bold text-[#0A0A0B]">{formatIDR(card.unpaidAmount)}</div>
+                <p className="text-[10px] text-[#737373]">
+                  Sudah dibayar {formatIDR(card.paidTotal)} dari {formatIDR(card.earnedTotal)}
+                </p>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Input Form Section */}
       <form onSubmit={handleSubmit} className="p-5 rounded-3xl bg-[#F7F7F5] border border-black/[0.06] space-y-4 text-xs">
         <div className="space-y-2">
-          <label className="block font-bold text-[#0A0A0B]">1. Pilih Jenis / Kategori Pengeluaran *</label>
+          <label className="block font-bold text-[#0A0A0B]">
+            1. Pilih Kategori Pengeluaran (Otomatis Hitung Sisa Belum Dibayar) *
+          </label>
           <div className="flex flex-wrap gap-1.5">
             {(Object.keys(EXPENSE_CATEGORY_META) as ExpenseCategory[]).map((cat) => {
               const active = category === cat;
@@ -262,21 +560,15 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
           </div>
 
           <div>
-            <label className="block font-semibold text-[#0A0A0B] mb-1">Penerima (Worker / Admin / Vendor) *</label>
-            <input
-              type="text"
-              required
-              list="anara-recipient-list"
+            <label className="block font-semibold text-[#0A0A0B] mb-1">
+              Penerima (Dropdown Canggih + Sisa Hak) *
+            </label>
+            <RecipientCombobox
               value={recipientName}
-              onChange={(e) => setRecipientName(e.target.value)}
-              placeholder="Ketik atau pilih nama penerima"
-              className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10 focus:border-[#7C3AED] focus:outline-none"
+              options={recipientOptionsForCategory}
+              onSelect={(opt) => selectRecipientAutoFill(category, opt)}
+              onChangeCustom={(customName) => setRecipientName(customName)}
             />
-            <datalist id="anara-recipient-list">
-              {recipientSuggestions.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
           </div>
 
           <div>
@@ -288,7 +580,7 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
               step={1000}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              placeholder="Mis. 750000"
+              placeholder="Otomatis terisi sisa hak"
               className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10 font-mono font-bold text-[#0A0A0B] focus:border-[#7C3AED] focus:outline-none"
             />
           </div>
@@ -316,7 +608,7 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Mis. Gaji Admin Medsos Bulan Desember / Honor Order ANR-2026-001"
+              placeholder="Mis. Pembayaran Honor Worker / Gaji Admin / Bagi Hasil 60%"
               className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10 focus:border-[#7C3AED] focus:outline-none"
             />
           </div>

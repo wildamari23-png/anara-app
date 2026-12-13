@@ -48,7 +48,7 @@ export const UNIT_META: Record<
     textAccent: 'text-[#7C3AED]',
     lockup: './logo/lockup-studio-warna.svg',
     description: 'Video, audio, video AI, dan undangan pernikahan digital.',
-    defaultOwner: 'M. Wilda Alfiansyah, A.Md.Kes.',
+    defaultOwner: 'M. Wilda Alfiansyah',
   },
   edukasi: {
     name: 'ANARA Edukasi',
@@ -70,7 +70,7 @@ export const UNIT_META: Record<
     textAccent: 'text-[#1FA2FF]',
     lockup: './logo/lockup-tech-warna.svg',
     description: 'Web profil, aplikasi kerja, aplikasi Android/iOS, dan flipbook.',
-    defaultOwner: 'M. Wilda Alfiansyah, A.Md.Kes.',
+    defaultOwner: 'M. Wilda Alfiansyah',
   },
   multi: {
     name: 'ANARA Lintas Unit',
@@ -81,7 +81,7 @@ export const UNIT_META: Record<
     textAccent: 'text-[#7C3AED]',
     lockup: './logo/wordmark-hitam.svg',
     description: 'Pesanan gabungan beberapa unit ANARA dalam satu checkout.',
-    defaultOwner: 'M. Wilda Alfiansyah, A.Md.Kes.',
+    defaultOwner: 'M. Wilda Alfiansyah',
   },
 };
 
