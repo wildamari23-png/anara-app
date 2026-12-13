@@ -18,6 +18,8 @@ import {
   Handshake,
   RefreshCw,
   Sparkles,
+  XCircle,
+  Ban,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { prepareFileForUpload } from '../lib/fileUpload';
@@ -68,6 +70,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
   const [reofferNotes, setReofferNotes] = useState<Record<number, string>>({});
   const [reofferOpenIdx, setReofferOpenIdx] = useState<number | null>(null);
   const [negoBusy, setNegoBusy] = useState(false);
+  const [cancelOrderModalOpen, setCancelOrderModalOpen] = useState(false);
   const [finalPayOption, setFinalPayOption] = useState<'dp50' | 'full'>('full');
   const [finalizingCheckout, setFinalizingCheckout] = useState(false);
 
@@ -112,28 +115,34 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
     }
   }, [data?.order.items_json]);
 
+  const isOrderCancelled = data?.order.status === 'dibatalkan';
   const hasNegotiationItems = lineItems.some((it) => Boolean(it.nego_status));
-  const allItemsAgreed = hasNegotiationItems && lineItems.every((it) => it.nego_status === 'agreed');
-  const hasActionableItems = lineItems.some((it) => it.nego_status === 'approved' || it.nego_status === 'countered');
+  const activeLineItems = lineItems.filter((it) => it.nego_status !== 'cancelled');
+  const allItemsAgreed =
+    hasNegotiationItems && activeLineItems.length > 0 && activeLineItems.every((it) => it.nego_status === 'agreed');
+  const hasActionableItems = activeLineItems.some(
+    (it) => it.nego_status === 'approved' || it.nego_status === 'countered'
+  );
   const agreedGrandTotal = useMemo(() => {
     if (!hasNegotiationItems) return data?.order.final_amount || 0;
-    return lineItems.reduce(
+    return activeLineItems.reduce(
       (sum, it) => sum + Number(it.agreed_price ?? it.worker_offer ?? it.client_offer ?? it.subtotal ?? 0),
       0
     );
-  }, [hasNegotiationItems, lineItems, data?.order.final_amount]);
+  }, [hasNegotiationItems, activeLineItems, data?.order.final_amount]);
 
   const activeGateway = data?.paymentInfo?.gatewayProvider || 'manual';
   const isGatewayMode = activeGateway !== 'manual';
 
   // Strict sequential customer gates:
-  // 1) Contract appears ONLY after ALL negotiation items are agreed
+  // 0) Cancelled orders hide contract & payment completely
+  // 1) Contract appears ONLY after ALL active negotiation items are agreed
   // 2) Payment (DP 50% / Full 100% + Midtrans/QRIS) appears ONLY after Contract is signed!
-  const canShowContract = !hasNegotiationItems || allItemsAgreed;
+  const canShowContract = !isOrderCancelled && (!hasNegotiationItems || allItemsAgreed);
   const isContractSigned = data
     ? data.contracts.length === 0 || data.contracts.every((c) => c.status === 'signed')
     : false;
-  const canShowPayment = canShowContract && isContractSigned;
+  const canShowPayment = !isOrderCancelled && canShowContract && isContractSigned;
 
   const handleSignContract = async (contract: ContractItem) => {
     setSigning(true);
@@ -230,9 +239,65 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
       });
       setReofferOpenIdx(null);
       setActionMsg('Tawaran ulang Anda telah dikirim ke tim pelaksana! Anda akan menerima notifikasi email saat ditinjau.');
-      await loadOrder(data.order.order_number);
+      await loadOrder(data.order.order_number, true);
     } catch (err) {
       setActionMsg(err instanceof Error ? err.message : 'Gagal mengirim tawaran ulang.');
+    } finally {
+      setNegoBusy(false);
+    }
+  };
+
+  const handleCancelItem = async (idx: number) => {
+    if (!data) return;
+    setNegoBusy(true);
+    setActionMsg(null);
+    try {
+      const res = await api.respondNegotiation(data.order.order_number, {
+        action: 'cancel_item',
+        item_index: idx,
+      });
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              order: {
+                ...prev.order,
+                items_json: JSON.stringify(res.items),
+                final_amount: res.total_amount,
+                status: res.cancelled_order ? 'dibatalkan' : prev.order.status,
+              },
+            }
+          : prev
+      );
+      setActionMsg(
+        res.cancelled_order
+          ? 'Semua item dilepas — pesanan ini dibatalkan.'
+          : res.all_agreed
+          ? 'Item berhasil dilepas! Sisa paket Anda sudah SEPAKAT semua — Kontrak Digital kini terbuka di bawah.'
+          : 'Item tersebut berhasil dilepas dari pesanan. Anda hanya melanjutkan paket yang masih aktif.'
+      );
+      await loadOrder(data.order.order_number, true);
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Gagal melepas item.');
+    } finally {
+      setNegoBusy(false);
+    }
+  };
+
+  const handleCancelWholeOrder = async () => {
+    if (!data) return;
+    setNegoBusy(true);
+    setActionMsg(null);
+    try {
+      await api.respondNegotiation(data.order.order_number, {
+        action: 'cancel_order',
+        reason: 'Dibatalkan keseluruhan oleh pelanggan karena belum sepakat harga.',
+      });
+      setCancelOrderModalOpen(false);
+      setActionMsg(`Pesanan ${data.order.order_number} berhasil dibatalkan keseluruhannya.`);
+      await loadOrder(data.order.order_number, true);
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Gagal membatalkan pesanan.');
     } finally {
       setNegoBusy(false);
     }
@@ -447,25 +512,37 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
             </div>
           </div>
 
+          {/* Cancelled Order Notice */}
+          {isOrderCancelled && (
+            <div className="p-5 rounded-3xl bg-rose-50 border border-rose-200 flex items-start gap-3 text-xs text-rose-800">
+              <Ban className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-sm text-rose-900">Pesanan Ini Telah Dibatalkan</p>
+                <p className="mt-0.5 leading-relaxed">
+                  Pesanan <strong>{data.order.order_number}</strong> sudah dibatalkan sehingga tidak ada tagihan atau kontrak yang perlu dilanjutkan. Anda dapat membuat pesanan baru kapan saja di Katalog ANARA.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* ============================================================
               PANEL NEGOSIASI HARGA PER ITEM (TAMPIL BILA ADA ITEM NEGO)
              ============================================================ */}
-          {hasNegotiationItems && (
+          {hasNegotiationItems && !isOrderCancelled && (
             <div className="bg-white rounded-3xl p-6 border border-[#7C3AED]/20 shadow-sm space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <span className="text-[10px] font-label text-[#7C3AED] font-bold">
-                    TAHAP NEGOSIASI HARGA PER ITEM
+                    TAHAP 1 · NEGOSIASI HARGA PER ITEM
                   </span>
                   <h3 className="text-lg font-display font-bold text-[#0A0A0B] flex items-center gap-2 mt-0.5">
                     <Handshake className="w-5 h-5 text-[#7C3AED]" /> Status Negosiasi & Persetujuan Item
                   </h3>
                   <p className="text-xs text-[#737373] mt-0.5">
-                    Setiap hasil pengecekan pekerja (disetujui / penawaran balik) dikirim langsung ke email Anda{' '}
-                    {data.order.client_email ? <strong className="text-[#0A0A0B]">{data.order.client_email}</strong> : ''}.
+                    Jika salah satu paket tidak cocok, Anda bisa klik <strong>Lepas Item Ini</strong> (ambil paket lain saja) atau <strong>Batalkan Pesanan</strong>.
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => loadOrder(data.order.order_number)}
@@ -483,12 +560,23 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                       <CheckCircle2 className="w-3.5 h-3.5" /> Setujui Semua Harga
                     </button>
                   )}
+                  {data.order.is_dp_paid === 0 && data.order.is_fully_paid === 0 && (
+                    <button
+                      type="button"
+                      disabled={negoBusy}
+                      onClick={() => setCancelOrderModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-100 disabled:opacity-50"
+                    >
+                      <Ban className="w-3.5 h-3.5" /> Batalkan Keseluruhan
+                    </button>
+                  )}
                 </div>
               </div>
 
               <div className="space-y-3">
                 {lineItems.map((it, idx) => {
                   const st = it.nego_status || 'pending_review';
+                  const isCancelledItem = st === 'cancelled';
                   const activeOffer = Number(it.worker_offer ?? it.client_offer ?? it.subtotal);
                   const isReoffering = reofferOpenIdx === idx;
 
@@ -496,7 +584,9 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                     <div
                       key={`${it.package_id}-${idx}`}
                       className={`p-4 rounded-2xl border space-y-3 ${
-                        st === 'agreed'
+                        isCancelledItem
+                          ? 'bg-zinc-100/80 border-zinc-200 opacity-65'
+                          : st === 'agreed'
                           ? 'bg-[#0F9D76]/[0.05] border-[#0F9D76]/30'
                           : st === 'approved'
                           ? 'bg-[#7C3AED]/[0.05] border-[#7C3AED]/30'
@@ -508,12 +598,14 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-bold text-[#0A0A0B]">
+                            <span className={`text-xs font-bold text-[#0A0A0B] ${isCancelledItem ? 'line-through text-zinc-500' : ''}`}>
                               {idx + 1}. {it.package_name} ×{it.qty}
                             </span>
                             <span
                               className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                                st === 'agreed'
+                                isCancelledItem
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : st === 'agreed'
                                   ? 'bg-[#0F9D76] text-white'
                                   : st === 'approved'
                                   ? 'bg-[#7C3AED] text-white'
@@ -522,7 +614,9 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                                   : 'bg-zinc-200 text-zinc-700'
                               }`}
                             >
-                              {st === 'agreed'
+                              {isCancelledItem
+                                ? 'Dilepas / Tidak Diambil'
+                                : st === 'agreed'
                                 ? 'Sepakat ✓'
                                 : st === 'approved'
                                 ? 'Disetujui Pekerja — Klik Setujui'
@@ -549,11 +643,27 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
                           )}
                         </div>
 
-                        <div className="text-left sm:text-right shrink-0">
-                          <div className="text-[10px] text-[#737373]">
-                            {st === 'agreed' ? 'HARGA SEPAKAT' : st === 'countered' ? 'TAWARAN PEKERJA' : 'HARGA AJUAN'}
+                        <div className="flex items-center sm:flex-col sm:items-end justify-between gap-2 shrink-0">
+                          <div className="text-left sm:text-right">
+                            <div className="text-[10px] text-[#737373]">
+                              {isCancelledItem ? 'DILEPAS' : st === 'agreed' ? 'HARGA SEPAKAT' : st === 'countered' ? 'TAWARAN PEKERJA' : 'HARGA AJUAN'}
+                            </div>
+                            <div className={`text-base font-display font-bold ${isCancelledItem ? 'line-through text-zinc-400' : 'text-[#0A0A0B]'}`}>
+                              {isCancelledItem ? formatIDR(0) : formatIDR(activeOffer)}
+                            </div>
                           </div>
-                          <div className="text-base font-display font-bold text-[#0A0A0B]">{formatIDR(activeOffer)}</div>
+
+                          {/* Drop single item button (when order not yet paid & item not cancelled) */}
+                          {!isCancelledItem && data.order.is_dp_paid === 0 && data.order.is_fully_paid === 0 && activeLineItems.length > 1 && (
+                            <button
+                              type="button"
+                              disabled={negoBusy}
+                              onClick={() => handleCancelItem(idx)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold transition disabled:opacity-40"
+                            >
+                              <XCircle className="w-3 h-3" /> Lepas Item Ini
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -1109,6 +1219,51 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
 
       <ContractDocumentModal contract={previewContract} onClose={() => setPreviewContract(null)} />
       <InvoiceDocumentModal invoice={previewInvoice} onClose={() => setPreviewInvoice(null)} />
+
+      {/* Cancel Whole Order Confirmation Modal */}
+      {cancelOrderModalOpen && data && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !negoBusy && setCancelOrderModalOpen(false)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-black/10 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Ban className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-display font-bold text-[#0A0A0B]">Batalkan Seluruh Pesanan?</h3>
+                <p className="text-xs text-[#737373] mt-0.5 leading-relaxed">
+                  Pesanan <strong>{data.order.order_number}</strong> ({data.order.package_name}) akan dibatalkan keseluruhannya. Jika Anda hanya tidak sepakat pada satu item saja, Anda cukup klik <strong>Lepas Item Ini</strong> pada item tersebut.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={negoBusy}
+                onClick={() => setCancelOrderModalOpen(false)}
+                className="px-4 py-2.5 rounded-xl bg-[#F7F7F5] text-[#52525B] text-xs font-semibold hover:bg-zinc-200"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                disabled={negoBusy}
+                onClick={handleCancelWholeOrder}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {negoBusy ? 'Membatalkan...' : 'Ya, Batalkan Seluruh Pesanan'}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 };

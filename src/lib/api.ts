@@ -70,6 +70,8 @@ export const api = {
     apiFetch<{
       order: OrderRecord;
       contract: { id: string; contract_number: string; verify_code: string };
+      orders?: Array<{ order: OrderRecord; contract: { id: string; contract_number: string; verify_code: string } }>;
+      split_by_pj?: boolean;
       invoice?: { id: string; invoice_number: string; invoice_type: 'dp' | 'pelunasan' | 'full'; amount: number; due_date: string; status: string };
       gatewayProvider?: string;
     }>('/api/public/orders', { method: 'POST', body: JSON.stringify(payload) }),
@@ -121,13 +123,14 @@ export const api = {
   respondNegotiation: (
     orderNumber: string,
     payload: {
-      action: 'accept' | 'reoffer' | 'accept_all';
+      action: 'accept' | 'reoffer' | 'accept_all' | 'cancel_item' | 'cancel_order';
       item_index?: number;
       client_offer?: number;
       client_note?: string;
+      reason?: string;
     }
   ) =>
-    apiFetch<{ ok: boolean; items: unknown[]; all_agreed: boolean; total_amount: number }>(
+    apiFetch<{ ok: boolean; cancelled_order?: boolean; items: unknown[]; all_agreed: boolean; total_amount: number }>(
       `/api/public/orders/${encodeURIComponent(orderNumber)}/negotiation-respond`,
       { method: 'POST', body: JSON.stringify(payload) }
     ),
@@ -204,6 +207,12 @@ export const api = {
     apiFetch<{ ok: boolean; message: string }>('/api/settings/test-email', {
       method: 'POST',
       body: JSON.stringify({ to }),
+    }),
+
+  resetTestData: (confirm_text: string, include_expenses = true) =>
+    apiFetch<{ ok: boolean; message: string }>('/api/owner/reset-test-data', {
+      method: 'POST',
+      body: JSON.stringify({ confirm_text, include_expenses }),
     }),
 
   toggleSopCheck: (orderId: string, checkId: string) =>

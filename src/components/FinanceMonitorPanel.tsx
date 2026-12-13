@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { FinanceSplit } from '../lib/types';
 import { PHASE_CONFIG, UNIT_META, formatIDR } from '../lib/format';
+import { SmartSelect } from './SmartSelect';
 
 type PeriodMode = 'daily' | 'monthly' | 'yearly' | 'all';
 type DetailView = 'shareholders' | 'workers' | 'allocations' | 'transactions';
@@ -555,29 +556,27 @@ export const FinanceMonitorPanel: React.FC<FinanceMonitorPanelProps> = ({
             </div>
           )}
           {periodMode === 'yearly' && (
-            <select
+            <SmartSelect
               value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-white border border-black/10 text-xs font-bold text-[#0A0A0B]"
-            >
-              {availableYears.map((y) => (
-                <option key={y} value={y}>
-                  Tahun {y}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setSelectedYear(v)}
+              icon={<Calendar className="w-3.5 h-3.5" />}
+              options={availableYears.map((y) => ({ value: y, label: `Tahun ${y}` }))}
+              className="w-36"
+            />
           )}
 
-          <select
+          <SmartSelect
             value={unitFilter}
-            onChange={(e) => setUnitFilter(e.target.value as 'all' | 'studio' | 'edukasi' | 'tech' | 'multi')}
-            className="px-3 py-2 rounded-xl bg-white border border-black/10 text-xs font-semibold text-[#0A0A0B]"
-          >
-            <option value="all">Semua Unit</option>
-            <option value="studio">ANARA Studio</option>
-            <option value="edukasi">ANARA Edukasi</option>
-            <option value="tech">ANARA Tech</option>
-          </select>
+            onChange={(v) => setUnitFilter(v)}
+            align="right"
+            className="w-44"
+            options={[
+              { value: 'all', label: 'Semua Unit ANARA', dotColor: '#0A0A0B' },
+              { value: 'studio', label: 'ANARA Studio', sublabel: 'Video · Audio · Undangan', dotColor: '#7C3AED' },
+              { value: 'edukasi', label: 'ANARA Edukasi', sublabel: 'Tesis · Skripsi · KTI', dotColor: '#0F9D76' },
+              { value: 'tech', label: 'ANARA Tech', sublabel: 'Web · Aplikasi · Flipbook', dotColor: '#1FA2FF' },
+            ]}
+          />
         </div>
       </div>
 

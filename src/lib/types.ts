@@ -118,7 +118,7 @@ export interface OrderLineItem {
   client_offer?: number;
   worker_offer?: number | null;
   agreed_price?: number | null;
-  nego_status?: 'pending_review' | 'approved' | 'countered' | 'agreed';
+  nego_status?: 'pending_review' | 'approved' | 'countered' | 'agreed' | 'cancelled';
   nego_note?: string | null;
 }
 

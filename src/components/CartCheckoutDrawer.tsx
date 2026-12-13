@@ -15,8 +15,11 @@ import {
   Lock,
   Sparkles,
   Handshake,
+  CheckCircle2,
+  ArrowRight,
+  Users,
 } from 'lucide-react';
-import { PackageItem } from '../lib/types';
+import { OrderRecord, PackageItem } from '../lib/types';
 import { UNIT_META, formatIDR } from '../lib/format';
 import { api } from '../lib/api';
 
@@ -64,6 +67,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [splitOrders, setSplitOrders] = useState<Array<{ order: OrderRecord; contract: { id: string; contract_number: string } }> | null>(null);
 
   // Sync default offers whenever cart items or quantities change
   useEffect(() => {
@@ -79,6 +83,8 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
   const hasEdukasi = items.some((i) => i.pkg.unit === 'edukasi');
   const hasTech = items.some((i) => i.pkg.unit === 'tech');
+  const hasStudioOrTech = items.some((i) => i.pkg.unit === 'studio' || i.pkg.unit === 'tech');
+  const willSplitByPj = hasEdukasi && hasStudioOrTech;
   const totalQty = items.reduce((s, i) => s + i.qty, 0);
   const catalogTotal = items.reduce((s, i) => s + i.pkg.price_min * i.qty, 0);
   const offerTotal = items.reduce((s, i) => {
@@ -129,9 +135,12 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       });
 
       onClearCart();
-      onClose();
-      // Langsung arahkan pelanggan ke halaman Proses Negosiasi & Persetujuan Order
-      onGoTrack(res.order.order_number);
+      if (res.split_by_pj && res.orders && res.orders.length > 1) {
+        setSplitOrders(res.orders);
+      } else {
+        onClose();
+        onGoTrack(res.order.order_number);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim pengajuan pesanan & negosiasi.');
     } finally {
@@ -180,7 +189,65 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto p-6 pb-safe space-y-5">
-              {items.length === 0 ? (
+              {splitOrders ? (
+                <div className="space-y-4">
+                  <div className="p-5 rounded-2xl bg-[#0F9D76]/[0.08] border border-[#0F9D76]/25 text-center space-y-2">
+                    <div className="w-12 h-12 rounded-2xl bg-[#0F9D76] text-white flex items-center justify-center mx-auto shadow-lg shadow-[#0F9D76]/25">
+                      <CheckCircle2 className="w-6 h-6" />
+                    </div>
+                    <p className="text-[10px] font-label text-[#0F9D76] font-bold">
+                      PESANAN DIPECAH OTOMATIS SESUAI PENANGGUNG JAWAB
+                    </p>
+                    <h3 className="text-lg font-display font-bold text-[#0A0A0B]">
+                      {splitOrders.length} Order Negosiasi Berhasil Dibuat!
+                    </h3>
+                    <p className="text-xs text-[#52525B] leading-relaxed">
+                      Karena layanan Anda ditangani oleh Penanggung Jawab (PJ) berbeda, setiap paket otomatis terpisah agar negosiasi, kontrak, dan kerahasiaan berjalan rapi. Link masing-masing order juga sudah dikirim ke email Anda.
+                    </p>
+                  </div>
+
+                  <div className="space-y-3">
+                    {splitOrders.map(({ order }) => {
+                      const meta = UNIT_META[order.unit];
+                      return (
+                        <div
+                          key={order.id}
+                          className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.07] space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-bold text-[#7C3AED]">{order.order_number}</span>
+                            <span
+                              className="text-[10px] font-bold px-2.5 py-0.5 rounded-full"
+                              style={{ backgroundColor: `${meta.color}16`, color: meta.color }}
+                            >
+                              {meta.short}
+                            </span>
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-[#0A0A0B]">{order.package_name}</p>
+                            <p className="text-[11px] text-[#52525B] mt-0.5">
+                              PJ: <strong>{order.assignee_name}</strong> · Ajuan: <strong>{formatIDR(order.final_amount)}</strong>
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const num = order.order_number;
+                              setSplitOrders(null);
+                              onClose();
+                              onGoTrack(num);
+                            }}
+                            className="w-full py-2.5 px-4 rounded-xl bg-[#0A0A0B] text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-zinc-800 transition"
+                          >
+                            <span>Buka Negosiasi {order.order_number}</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : items.length === 0 ? (
                 <div className="py-16 text-center space-y-3">
                   <div className="w-16 h-16 rounded-3xl bg-[#F7F7F5] text-[#737373] flex items-center justify-center mx-auto">
                     <ShoppingBag className="w-7 h-7" />
@@ -205,6 +272,16 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                       <strong className="text-[#7C3AED]">Alur Negosiasi Harga per Item:</strong> Anda bebas mengajukan harga nego pada tiap item di bawah. Tim pelaksana akan mengecek & mengirim <strong>notifikasi ke Email Anda</strong> (disetujui atau harga balasan). Setelah <strong>semua item sepakat</strong>, Anda langsung memilih DP 50% / Pelunasan 100% & bayar!
                     </div>
                   </div>
+
+                  {/* Auto-Split by PJ Banner when mixing different PJs */}
+                  {willSplitByPj && (
+                    <div className="p-3.5 rounded-2xl bg-[#0F9D76]/[0.08] border border-[#0F9D76]/30 text-[11px] text-[#0A0A0B] flex items-start gap-2.5 leading-relaxed">
+                      <Users className="w-4 h-4 text-[#0F9D76] shrink-0 mt-0.5" />
+                      <div>
+                        <strong className="text-[#0F9D76]">Otomatis Terpecah per Penanggung Jawab (PJ):</strong> Karena keranjang berisi unit dengan PJ berbeda, pesanan otomatis dipecah menjadi <strong>2 nomor order terpisah</strong> — <strong>Studio/Tech → M. Wilda Alfiansyah</strong> &amp; <strong>Edukasi → M. Fadilah Alkadri</strong> (masing-masing bisa dinego atau dibatalkan terpisah!).
+                      </div>
+                    </div>
+                  )}
 
                   {/* Cart Item List with Per-Item Negotiation Input */}
                   <div className="space-y-3">

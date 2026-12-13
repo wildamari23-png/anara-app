@@ -80,6 +80,7 @@ interface InternalDashboardPageProps {
 
 export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ user, onOpenLogin }) => {
   const [tab, setTab] = useState<InternalTab>('overview');
+  const [financeSubTab, setFinanceSubTab] = useState<'income' | 'expenses' | 'tools'>('income');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Data states
@@ -1678,30 +1679,104 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
       {/* ============================================================
           TAB 4: KEUANGAN, KALKULATOR BAGI HASIL & SETTLEMENT TGL 5
          ============================================================ */}
-      {tab === 'finance' && financeData && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-          {/* Detailed Daily / Monthly / Yearly Financial Monitoring */}
-          <FinanceMonitorPanel
-            activePhase={financeData.activePhase}
-            ownerName={financeData.ownerName || 'M. Wilda Alfiansyah, A.Md.Kes.'}
-            partnerName={financeData.partnerName || 'M. Fadilah Alkadri'}
-            emergencyCap={financeData.emergencyCap || 5000000}
-            splits={financeData.splits}
-            ledger={financeData.ledger}
-            workers={financeData.workers || []}
-          />
+      {tab === 'finance' && financeData && (() => {
+        const totalAllIncome = financeData.splits.reduce((s, x) => s + Number(x.gross_amount || 0), 0);
+        const totalAllExpense = (financeData.expenses || []).reduce((s, x) => s + Number(x.amount || 0), 0);
+        const netAllCash = totalAllIncome - totalAllExpense;
 
-          {/* Input Pengeluaran, Gaji Worker/Admin, Bagi Hasil & Laporan PDF */}
-          <ExpenseManagerPanel
-            expenses={financeData.expenses || []}
-            splits={financeData.splits}
-            workers={financeData.workers || []}
-            ownerName={financeData.ownerName || 'M. Wilda Alfiansyah, A.Md.Kes.'}
-            partnerName={financeData.partnerName || 'M. Fadilah Alkadri'}
-            onNotify={notify}
-            onRefresh={refreshAll}
-          />
+        return (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+            {/* Executive Finance Sub-Navigation + Live Cashflow Pulse */}
+            <div className="bg-white rounded-3xl p-4 sm:p-5 border border-black/[0.06] shadow-xs space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-3.5 rounded-2xl bg-[#0F9D76]/[0.08] border border-[#0F9D76]/20 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold text-[#0F9D76] block">TOTAL PEMASUKAN (OMZET)</span>
+                    <span className="text-lg font-display font-bold text-[#0A0A0B]">{formatIDR(totalAllIncome)}</span>
+                  </div>
+                  <TrendingUp className="w-5 h-5 text-[#0F9D76]" />
+                </div>
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200/70 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold text-rose-600 block">TOTAL PENGELUARAN</span>
+                    <span className="text-lg font-display font-bold text-rose-700">- {formatIDR(totalAllExpense)}</span>
+                  </div>
+                  <Wallet className="w-5 h-5 text-rose-500" />
+                </div>
+                <div className="p-3.5 rounded-2xl bg-[#0A0A0B] text-white flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold text-zinc-400 block">ARUS KAS BERSIH</span>
+                    <span className="text-lg font-display font-bold text-white">{formatIDR(netAllCash)}</span>
+                  </div>
+                  <Sparkles className="w-5 h-5 text-violet-300" />
+                </div>
+              </div>
 
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    { id: 'income', label: 'Pemasukan & Bagi Hasil', icon: TrendingUp },
+                    { id: 'expenses', label: `Pengeluaran & Laporan PDF (${(financeData.expenses || []).length})`, icon: Wallet },
+                    { id: 'tools', label: 'Kalkulator & Settlement Tgl 5', icon: Calculator },
+                  ] as const
+                ).map((ft) => {
+                  const Icon = ft.icon;
+                  const active = financeSubTab === ft.id;
+                  return (
+                    <button
+                      key={ft.id}
+                      type="button"
+                      onClick={() => setFinanceSubTab(ft.id)}
+                      className={`relative px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap flex items-center gap-2 transition ${
+                        active ? 'text-white' : 'bg-[#F7F7F5] text-[#52525B] hover:text-[#0A0A0B]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="finance-subtab-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-2xl bg-aura-gradient shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center gap-1.5">
+                        <Icon className="w-3.5 h-3.5" />
+                        {ft.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* SUB-TAB 1: PEMASUKAN & BAGI HASIL */}
+            {financeSubTab === 'income' && (
+              <FinanceMonitorPanel
+                activePhase={financeData.activePhase}
+                ownerName={financeData.ownerName || 'M. Wilda Alfiansyah, A.Md.Kes.'}
+                partnerName={financeData.partnerName || 'M. Fadilah Alkadri'}
+                emergencyCap={financeData.emergencyCap || 5000000}
+                splits={financeData.splits}
+                ledger={financeData.ledger}
+                workers={financeData.workers || []}
+              />
+            )}
+
+            {/* SUB-TAB 2: PENGELUARAN, GAJI, BAGI HASIL & LAPORAN PDF */}
+            {financeSubTab === 'expenses' && (
+              <ExpenseManagerPanel
+                expenses={financeData.expenses || []}
+                splits={financeData.splits}
+                workers={financeData.workers || []}
+                ownerName={financeData.ownerName || 'M. Wilda Alfiansyah, A.Md.Kes.'}
+                partnerName={financeData.partnerName || 'M. Fadilah Alkadri'}
+                onNotify={notify}
+                onRefresh={refreshAll}
+              />
+            )}
+
+            {/* SUB-TAB 3: KALKULATOR & SETTLEMENT TANGGAL 5 */}
+            {financeSubTab === 'tools' && (
+              <div className="space-y-6">
           {/* Interactive Official ANARA Split Calculator */}
           <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1905,8 +1980,11 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
               </tbody>
             </table>
           </div>
-        </motion.div>
-      )}
+              </div>
+            )}
+          </motion.div>
+        );
+      })()}
 
       {/* ============================================================
           TAB 5: AUTOMASI WHATSAPP & KALENDER MEDIA SOSIAL

@@ -13,6 +13,7 @@ import { api } from '../lib/api';
 import { ExpenseCategory, ExpenseRecord, FinanceSplit } from '../lib/types';
 import { formatIDR } from '../lib/format';
 import { EXPENSE_CATEGORY_META, ExpenseReportModal } from './ExpenseReportModal';
+import { SmartSelect } from './SmartSelect';
 
 interface ExpenseManagerPanelProps {
   expenses: ExpenseRecord[];
@@ -294,16 +295,16 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
 
           <div>
             <label className="block font-semibold text-[#0A0A0B] mb-1">Metode Pembayaran</label>
-            <select
+            <SmartSelect
               value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10 font-semibold"
-            >
-              <option value="Transfer Bank">Transfer Bank</option>
-              <option value="QRIS">QRIS</option>
-              <option value="E-Wallet (DANA/OVO/GoPay)">E-Wallet (DANA/OVO/GoPay)</option>
-              <option value="Tunai / Kas Kecil">Tunai / Kas Kecil</option>
-            </select>
+              onChange={(v) => setPaymentMethod(v)}
+              options={[
+                { value: 'Transfer Bank', label: 'Transfer Bank', dotColor: '#2563EB' },
+                { value: 'QRIS', label: 'QRIS', dotColor: '#7C3AED' },
+                { value: 'E-Wallet (DANA/OVO/GoPay)', label: 'E-Wallet (DANA/OVO/GoPay)', dotColor: '#0F9D76' },
+                { value: 'Tunai / Kas Kecil', label: 'Tunai / Kas Kecil', dotColor: '#F59E0B' },
+              ]}
+            />
           </div>
         </div>
 
@@ -413,31 +414,42 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
               </div>
             )}
             {periodMode === 'yearly' && (
-              <select
+              <SmartSelect
                 value={filterYear}
-                onChange={(e) => setFilterYear(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-white border border-black/10 text-xs font-bold"
-              >
-                {availableYears.map((y) => (
-                  <option key={y} value={y}>
-                    Tahun {y}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setFilterYear(v)}
+                icon={<Calendar className="w-3.5 h-3.5" />}
+                options={availableYears.map((y) => ({ value: y, label: `Tahun ${y}` }))}
+                className="w-36"
+              />
             )}
 
-            <select
+            <SmartSelect
               value={filterCategory}
-              onChange={(e) => setFilterCategory(e.target.value as 'all' | ExpenseCategory)}
-              className="px-3 py-1.5 rounded-xl bg-white border border-black/10 text-xs font-semibold"
-            >
-              <option value="all">Semua Kategori</option>
-              {(Object.keys(EXPENSE_CATEGORY_META) as ExpenseCategory[]).map((cat) => (
-                <option key={cat} value={cat}>
-                  {EXPENSE_CATEGORY_META[cat].label}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setFilterCategory(v)}
+              align="right"
+              className="w-56"
+              options={[
+                { value: 'all', label: 'Semua Kategori Pengeluaran', dotColor: '#0A0A0B' },
+                ...(Object.keys(EXPENSE_CATEGORY_META) as ExpenseCategory[]).map((cat) => ({
+                  value: cat,
+                  label: EXPENSE_CATEGORY_META[cat].label,
+                  dotColor:
+                    cat === 'gaji_worker'
+                      ? '#2563EB'
+                      : cat === 'gaji_admin'
+                      ? '#7C3AED'
+                      : cat === 'bagi_hasil_pemilik'
+                      ? '#9333EA'
+                      : cat === 'bagi_hasil_mitra'
+                      ? '#0F9D76'
+                      : cat === 'operasional'
+                      ? '#F59E0B'
+                      : cat === 'dana_darurat'
+                      ? '#E11D48'
+                      : '#64748B',
+                })),
+              ]}
+            />
           </div>
         </div>
 
