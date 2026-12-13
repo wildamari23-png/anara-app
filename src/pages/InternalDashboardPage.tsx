@@ -68,6 +68,7 @@ import { InvoiceDocumentData, InvoiceDocumentModal } from '../components/Invoice
 import { ManualOrderModal } from '../components/ManualOrderModal';
 import { EditOrderModal } from '../components/EditOrderModal';
 import { FinanceMonitorPanel } from '../components/FinanceMonitorPanel';
+import { ExpenseManagerPanel } from '../components/ExpenseManagerPanel';
 import { OwnerControlPanel } from '../components/OwnerControlPanel';
 
 type InternalTab = 'overview' | 'kanban' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
@@ -1688,6 +1689,17 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
             splits={financeData.splits}
             ledger={financeData.ledger}
             workers={financeData.workers || []}
+          />
+
+          {/* Input Pengeluaran, Gaji Worker/Admin, Bagi Hasil & Laporan PDF */}
+          <ExpenseManagerPanel
+            expenses={financeData.expenses || []}
+            splits={financeData.splits}
+            workers={financeData.workers || []}
+            ownerName={financeData.ownerName || 'M. Wilda Alfiansyah, A.Md.Kes.'}
+            partnerName={financeData.partnerName || 'M. Fadilah Alkadri'}
+            onNotify={notify}
+            onRefresh={refreshAll}
           />
 
           {/* Interactive Official ANARA Split Calculator */}

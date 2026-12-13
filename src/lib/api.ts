@@ -3,6 +3,8 @@ import {
   AuthUser,
   AutomationRule,
   ContractItem,
+  ExpenseCategory,
+  ExpenseRecord,
   FinanceSplit,
   MediaCalendarItem,
   NotificationLog,
@@ -259,7 +261,28 @@ export const api = {
       splits: FinanceSplit[];
       ledger: Array<{ id: string; entry_type: 'in' | 'out'; bucket: string; description: string; amount: number; recorded_by: string; created_at: string }>;
       settlements: SettlementRecord[];
+      expenses?: ExpenseRecord[];
     }>('/api/finance'),
+
+  createExpense: (payload: {
+    expense_date: string;
+    category: ExpenseCategory;
+    bucket?: string;
+    recipient_name: string;
+    title: string;
+    description?: string;
+    payment_method?: string;
+    reference_no?: string;
+    order_number?: string;
+    amount: number;
+  }) =>
+    apiFetch<{ ok: boolean; expense: ExpenseRecord }>('/api/finance/expenses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteExpense: (id: string) =>
+    apiFetch<{ ok: boolean; deleted: string }>(`/api/finance/expenses/${id}`, { method: 'DELETE' }),
 
   createSettlement: (month_key?: string, notes?: string) =>
     apiFetch<{ ok: boolean; settlement_id: string }>('/api/finance/settlements', {

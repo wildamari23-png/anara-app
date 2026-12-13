@@ -218,6 +218,36 @@ export interface FinanceSplit {
   created_at: string;
 }
 
+export type ExpenseCategory =
+  | 'operasional'
+  | 'gaji_worker'
+  | 'gaji_admin'
+  | 'bagi_hasil_pemilik'
+  | 'bagi_hasil_mitra'
+  | 'komisi_referral'
+  | 'peralatan_tools'
+  | 'dana_darurat'
+  | 'lainnya';
+
+export interface ExpenseRecord {
+  id: string;
+  expense_number: string;
+  expense_date: string;
+  category: ExpenseCategory;
+  bucket: 'kas' | 'operasional' | 'darurat' | 'laba' | 'jasa' | 'referral';
+  recipient_name: string;
+  title: string;
+  description: string | null;
+  payment_method: string;
+  reference_no: string | null;
+  order_number: string | null;
+  amount: number;
+  recorded_by: string;
+  recorded_role: string;
+  ledger_id: string | null;
+  created_at: string;
+}
+
 export interface SettlementRecord {
   id: string;
   month_key: string;
