@@ -16,10 +16,12 @@ import {
   Send,
   Trash2,
   AlertTriangle,
+  FolderOpen,
+  Code2,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { AuthUser, PackageItem } from '../lib/types';
-import { UNIT_META, formatIDR } from '../lib/format';
+import { ServiceCatalogManager } from './ServiceCatalogManager';
 
 interface UserAccountRow {
   id: string;
@@ -52,10 +54,16 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
   onRefresh,
 }) => {
   const isOwner = user.role === 'owner';
-  const canManagePackages = user.role === 'owner' || user.role === 'social_admin';
+  const canManagePackages = user.role === 'owner' || user.role === 'partner' || user.role === 'social_admin';
   const [subTab, setSubTab] = useState<'users' | 'setup' | 'gateway' | 'packages' | 'security'>(
     isOwner ? 'users' : canManagePackages ? 'packages' : 'security'
   );
+
+  // Google Drive Auto-Folder config state
+  const [gdriveWebhookUrl, setGdriveWebhookUrl] = useState(settings.gdrive_webhook_url || '');
+  const [gdriveRootFolderId, setGdriveRootFolderId] = useState(settings.gdrive_root_folder_id || '');
+  const [gdriveRootFolderUrl, setGdriveRootFolderUrl] = useState(settings.gdrive_root_folder_url || '');
+  const [showAppsScriptCode, setShowAppsScriptCode] = useState(false);
 
   // Payment Gateway config state
   const [pgProvider, setPgProvider] = useState(settings.pg_provider || 'manual');
@@ -112,18 +120,32 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
   const [targetOpt, setTargetOpt] = useState(settings.target_optimal_2027_monthly || '14000000');
   const [recruitOpen, setRecruitOpen] = useState(settings.recruitment_open || '0');
 
-  // Package editing & creation
-  const [pkgEdits, setPkgEdits] = useState<
-    Record<string, { price_min: number; price_max: number; dp_scheme: string; est_days: number; is_active: number }>
-  >({});
-  const [npUnit, setNpUnit] = useState<'studio' | 'edukasi' | 'tech'>('studio');
-  const [npName, setNpName] = useState('');
-  const [npTagline, setNpTagline] = useState('');
-  const [npMin, setNpMin] = useState('300000');
-  const [npMax, setNpMax] = useState('300000');
-  const [npDp, setNpDp] = useState<'50/50' | '30/70' | '100/0'>('100/0');
-  const [npDays, setNpDays] = useState('5');
-  const [npDeliv, setNpDeliv] = useState('Hasil akhir resolusi tinggi\n2 putaran revisi dalam lingkup');
+  const APPS_SCRIPT_CODE = `// Tempel kode ini di https://script.google.com (Project baru -> Deploy -> Web app -> Who has access: Anyone)
+function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents || '{}');
+    var folderName = data.folder_name || ('[ANARA] ' + (data.order_number || 'ORDER') + ' - ' + (data.client_name || 'Klien'));
+    var parent = data.root_folder_id ? DriveApp.getFolderById(data.root_folder_id) : DriveApp.getRootFolder();
+    var folder = parent.createFolder(folderName);
+    folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.EDIT);
+    var subs = data.subfolders || ['01-Bahan-Klien', '02-Hasil-Kerja-ANARA'];
+    for (var i = 0; i < subs.length; i++) {
+      var sf = folder.createFolder(subs[i]);
+      sf.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.EDIT);
+    }
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: true,
+      folder_id: folder.getId(),
+      folder_url: folder.getUrl(),
+      folder_name: folderName
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: false,
+      error: String(err)
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
 
   const loadUsers = async () => {
     if (!isOwner) return;
@@ -159,24 +181,10 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
     setEmailFrom(settings.email_from || '');
     setEmailFromName(settings.email_from_name || 'ANARA Beyond Value');
     setEmailApiKey(settings.email_api_key || '');
+    setGdriveWebhookUrl(settings.gdrive_webhook_url || '');
+    setGdriveRootFolderId(settings.gdrive_root_folder_id || '');
+    setGdriveRootFolderUrl(settings.gdrive_root_folder_url || '');
   }, [settings]);
-
-  useEffect(() => {
-    const map: Record<
-      string,
-      { price_min: number; price_max: number; dp_scheme: string; est_days: number; is_active: number }
-    > = {};
-    for (const p of packages) {
-      map[p.id] = {
-        price_min: p.price_min,
-        price_max: p.price_max,
-        dp_scheme: p.dp_scheme,
-        est_days: p.est_days,
-        is_active: p.is_active,
-      };
-    }
-    setPkgEdits(map);
-  }, [packages]);
 
   const roleBadge = (r: string) => {
     if (r === 'owner') return 'Pemilik';
@@ -216,7 +224,7 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
               }`}
             >
               <CreditCard className="w-4 h-4" />
-              <span>Payment & Email</span>
+              <span>Payment, Email & GDrive</span>
             </button>
           </>
         )}
@@ -1083,266 +1091,139 @@ export const OwnerControlPanel: React.FC<OwnerControlPanelProps> = ({
               </div>
             </form>
           </div>
-        </div>
-      )}
 
-      {/* ============================================================
-          3. KELOLA PAKET & HARGA KATALOG RESMI (OWNER & ADMIN MEDSOS)
-         ============================================================ */}
-      {subTab === 'packages' && canManagePackages && (
-        <div className="space-y-6">
-          {/* Edit Existing Packages */}
-          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
-            <h2 className="text-base font-display font-bold text-[#0A0A0B]">
-              Atur Harga Resmi, Skema DP & Status Paket Katalog
-            </h2>
-            <div className="space-y-3">
-              {packages.map((pkg) => {
-                const ed = pkgEdits[pkg.id] || {
-                  price_min: pkg.price_min,
-                  price_max: pkg.price_max,
-                  dp_scheme: pkg.dp_scheme,
-                  est_days: pkg.est_days,
-                  is_active: pkg.is_active,
-                };
-                const meta = UNIT_META[pkg.unit];
-                return (
-                  <div
-                    key={pkg.id}
-                    className="p-4 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] grid grid-cols-1 lg:grid-cols-12 gap-3 items-center text-xs"
-                  >
-                    <div className="lg:col-span-4">
-                      <span
-                        className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full"
-                        style={{ backgroundColor: `${meta.color}16`, color: meta.color }}
-                      >
-                        {meta.short}
-                      </span>
-                      <p className="font-bold text-[#0A0A0B] mt-1">{pkg.name}</p>
-                      <p className="text-[10px] text-[#737373]">Saat ini: {formatIDR(pkg.price_min)}</p>
-                    </div>
-                    <div className="lg:col-span-2">
-                      <label className="text-[10px] text-[#737373] block">Harga Min (Rp)</label>
-                      <input
-                        type="number"
-                        value={ed.price_min}
-                        onChange={(e) =>
-                          setPkgEdits((prev) => ({
-                            ...prev,
-                            [pkg.id]: { ...ed, price_min: Number(e.target.value) },
-                          }))
-                        }
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-black/10 font-mono"
-                      />
-                    </div>
-                    <div className="lg:col-span-2">
-                      <label className="text-[10px] text-[#737373] block">Harga Max (Rp)</label>
-                      <input
-                        type="number"
-                        value={ed.price_max}
-                        onChange={(e) =>
-                          setPkgEdits((prev) => ({
-                            ...prev,
-                            [pkg.id]: { ...ed, price_max: Number(e.target.value) },
-                          }))
-                        }
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-black/10 font-mono"
-                      />
-                    </div>
-                    <div className="lg:col-span-2">
-                      <label className="text-[10px] text-[#737373] block">Skema DP</label>
-                      <select
-                        value={ed.dp_scheme}
-                        onChange={(e) =>
-                          setPkgEdits((prev) => ({
-                            ...prev,
-                            [pkg.id]: { ...ed, dp_scheme: e.target.value },
-                          }))
-                        }
-                        className="w-full px-2 py-1.5 rounded-lg bg-white border border-black/10"
-                      >
-                        <option value="100/0">Tanpa DP (100%)</option>
-                        <option value="50/50">DP 50/50</option>
-                        <option value="30/70">DP 30/70</option>
-                      </select>
-                    </div>
-                    <div className="lg:col-span-2 flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await api.updatePackage(pkg.id, {
-                              price_min: ed.price_min,
-                              price_max: ed.price_max,
-                              dp_scheme: ed.dp_scheme,
-                              is_active: ed.is_active === 1,
-                            });
-                            onNotify('ok', `Harga & skema paket "${pkg.name}" diperbarui!`);
-                            await onRefresh();
-                          } catch (err) {
-                            onNotify('err', err instanceof Error ? err.message : 'Gagal memperbarui paket.');
-                          }
-                        }}
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0B] text-white font-semibold hover:bg-zinc-800 transition"
-                      >
-                        Simpan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const nextActive = ed.is_active !== 1;
-                          await api.updatePackage(pkg.id, { is_active: nextActive });
-                          onNotify('ok', `Paket "${pkg.name}" ${nextActive ? 'diaktifkan' : 'disembunyikan'}.`);
-                          await onRefresh();
-                        }}
-                        className={`px-2.5 py-2 rounded-xl font-semibold border ${
-                          ed.is_active ? 'bg-white text-[#0F9D76] border-[#0F9D76]/30' : 'bg-zinc-200 text-zinc-600'
-                        }`}
-                      >
-                        {ed.is_active ? 'Aktif' : 'Off'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+          {/* Google Drive Auto-Folder Integration (100% Free via Google Apps Script) */}
+          <div className="pt-6 border-t border-black/[0.08] space-y-4">
+            <div>
+              <span className="text-[10px] font-label text-[#2563EB] font-bold">
+                AUTO-GENERATE FOLDER GOOGLE DRIVE SETELAH DP (GRATIS 100%)
+              </span>
+              <h3 className="text-base font-display font-bold text-[#0A0A0B] mt-0.5 flex items-center gap-2">
+                <FolderOpen className="w-4 h-4 text-[#2563EB]" /> Folder Bahan Klien Google Drive Otomatis
+              </h3>
+              <p className="text-xs text-[#737373] mt-1 leading-relaxed">
+                Begitu DP / pelunasan klien berhasil, sistem otomatis membuat folder baru <code>[ANARA] ORD-... - Nama Klien</code> lengkap dengan sub-folder <code>01-Bahan-Klien</code> &amp; <code>02-Hasil-Kerja-ANARA</code> dan langsung muncul di <strong>Papan Order</strong> agar bisa di-copy oleh <strong>Admin Medsos, Pemilik, dan Keuangan</strong>.
+              </p>
             </div>
-          </div>
 
-          {/* Add New Package Form */}
-          <div className="bg-white rounded-3xl p-6 border border-black/[0.06] space-y-4">
-            <h2 className="text-base font-display font-bold text-[#0A0A0B] flex items-center gap-2">
-              <Plus className="w-4 h-4 text-[#7C3AED]" /> Tambah Paket Layanan Baru ke Katalog
-            </h2>
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  const pMin = Number(npMin || 0);
-                  const pMax = Math.max(pMin, Number(npMax || pMin));
-                  await api.createPackage({
-                    unit: npUnit,
-                    name: npName.trim(),
-                    tagline: npTagline.trim(),
-                    price_type: pMin === pMax ? 'fixed' : 'range',
-                    price_min: pMin,
-                    price_max: pMax,
-                    dp_scheme: npDp,
-                    est_days: Number(npDays || 5),
-                    deliverables: npDeliv
-                      .split('\n')
-                      .map((s) => s.trim())
-                      .filter(Boolean),
+                  const cleanUrl = gdriveRootFolderUrl.trim();
+                  const extractedId =
+                    gdriveRootFolderId.trim() ||
+                    (cleanUrl.match(/\/folders\/([a-zA-Z0-9_-]+)/)?.[1] || '');
+                  await api.updateSettings({
+                    gdrive_webhook_url: gdriveWebhookUrl.trim(),
+                    gdrive_root_folder_id: extractedId,
+                    gdrive_root_folder_url: cleanUrl,
                   });
-                  onNotify('ok', `Paket baru "${npName}" berhasil ditambahkan ke Katalog ANARA!`);
-                  setNpName('');
-                  setNpTagline('');
+                  onNotify('ok', 'Konfigurasi Google Drive Auto-Folder berhasil disimpan!');
                   await onRefresh();
                 } catch (err) {
-                  onNotify('err', err instanceof Error ? err.message : 'Gagal menambah paket.');
+                  onNotify('err', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan Google Drive.');
                 }
               }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"
+              className="p-5 rounded-2xl bg-[#F7F7F5] border border-black/[0.06] space-y-3.5 text-xs"
             >
               <div>
-                <label className="block font-semibold mb-1">Unit ANARA *</label>
-                <select
-                  value={npUnit}
-                  onChange={(e) => setNpUnit(e.target.value as 'studio' | 'edukasi' | 'tech')}
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
-                >
-                  <option value="studio">ANARA Studio</option>
-                  <option value="edukasi">ANARA Edukasi</option>
-                  <option value="tech">ANARA Tech</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Nama Paket *</label>
+                <label className="block font-semibold mb-1">
+                  URL Web App Google Apps Script (Untuk Auto-Create Folder Nyata)
+                </label>
                 <input
-                  type="text"
-                  required
-                  value={npName}
-                  onChange={(e) => setNpName(e.target.value)}
-                  placeholder="Misal: Desain Feed Instagram 12 Post"
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
+                  type="url"
+                  value={gdriveWebhookUrl}
+                  onChange={(e) => setGdriveWebhookUrl(e.target.value)}
+                  placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/10 font-mono text-xs"
                 />
               </div>
-              <div>
-                <label className="block font-semibold mb-1">Tagline Singkat *</label>
-                <input
-                  type="text"
-                  required
-                  value={npTagline}
-                  onChange={(e) => setNpTagline(e.target.value)}
-                  placeholder="Deskripsi 1 baris yang menarik"
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Harga Min (Rp) *</label>
-                <input
-                  type="number"
-                  required
-                  min={10000}
-                  value={npMin}
-                  onChange={(e) => setNpMin(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Harga Max (Rp) *</label>
-                <input
-                  type="number"
-                  required
-                  min={10000}
-                  value={npMax}
-                  onChange={(e) => setNpMax(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 font-mono"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold mb-1">Skema DP</label>
-                  <select
-                    value={npDp}
-                    onChange={(e) => setNpDp(e.target.value as '50/50' | '30/70' | '100/0')}
-                    className="w-full px-2.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10"
-                  >
-                    <option value="100/0">Tanpa DP</option>
-                    <option value="50/50">50/50</option>
-                    <option value="30/70">30/70</option>
-                  </select>
+                  <label className="block font-semibold mb-1">
+                    Link Folder Induk ANARA di Google Drive (Opsional / Fallback)
+                  </label>
+                  <input
+                    type="url"
+                    value={gdriveRootFolderUrl}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setGdriveRootFolderUrl(val);
+                      const m = val.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+                      if (m) setGdriveRootFolderId(m[1]);
+                    }}
+                    placeholder="https://drive.google.com/drive/folders/1AbCdEf..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/10 font-mono text-xs"
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">Est. Hari</label>
+                  <label className="block font-semibold mb-1">ID Folder Induk Google Drive (Otomatis Terisi)</label>
                   <input
-                    type="number"
-                    min={1}
-                    value={npDays}
-                    onChange={(e) => setNpDays(e.target.value)}
-                    className="w-full px-2.5 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 font-mono"
+                    type="text"
+                    value={gdriveRootFolderId}
+                    onChange={(e) => setGdriveRootFolderId(e.target.value)}
+                    placeholder="1AbCdEfGhIjKlMnOp..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/10 font-mono text-xs"
                   />
                 </div>
               </div>
-              <div className="sm:col-span-2 lg:col-span-3">
-                <label className="block font-semibold mb-1">Daftar Yang Didapat (1 baris = 1 poin)</label>
-                <textarea
-                  rows={3}
-                  value={npDeliv}
-                  onChange={(e) => setNpDeliv(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] border border-black/10 resize-none"
-                />
-              </div>
-              <div className="sm:col-span-2 lg:col-span-3">
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <button
                   type="submit"
-                  className="px-6 py-3 rounded-2xl bg-[#0A0A0B] text-white font-semibold hover:bg-zinc-800 transition"
+                  className="px-5 py-2.5 rounded-xl bg-[#2563EB] text-white font-semibold inline-flex items-center gap-1.5 hover:bg-blue-700 transition"
                 >
-                  + Tambahkan ke Katalog Resmi
+                  <Save className="w-3.5 h-3.5" /> Simpan Pengaturan Google Drive
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAppsScriptCode((v) => !v)}
+                  className="px-4 py-2.5 rounded-xl bg-white border border-black/10 text-[#0A0A0B] font-semibold inline-flex items-center gap-1.5 hover:bg-zinc-100 transition"
+                >
+                  <Code2 className="w-3.5 h-3.5 text-[#7C3AED]" />
+                  <span>{showAppsScriptCode ? 'Sembunyikan Kode Script' : 'Panduan & Kode Apps Script (Gratis 2 Menit)'}</span>
                 </button>
               </div>
+
+              {showAppsScriptCode && (
+                <div className="p-4 rounded-2xl bg-white border border-[#2563EB]/25 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#2563EB]">
+                      Cara Aktifkan Auto-Folder Google Drive (Gratis Selamanya, Tanpa Kartu Kredit):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(APPS_SCRIPT_CODE);
+                        onNotify('ok', 'Kode Google Apps Script berhasil disalin!');
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#0A0A0B] text-white text-[11px] font-semibold shrink-0"
+                    >
+                      <Copy className="w-3 h-3" /> Salin Kode
+                    </button>
+                  </div>
+                  <ol className="list-decimal list-inside text-[11px] text-[#52525B] space-y-1">
+                    <li>Buka <strong>script.google.com</strong> dengan akun Google Drive ANARA, klik <strong>Project Baru</strong>.</li>
+                    <li>Hapus kode lama, tempel kode di bawah ini, lalu klik <strong>Deploy &rarr; New deployment &rarr; Web app</strong>.</li>
+                    <li>Pilih <em>Execute as: Me</em> &amp; <em>Who has access: Anyone</em>, klik Deploy, salin URL <code>/exec</code> lalu tempel di kolom atas!</li>
+                  </ol>
+                  <pre className="p-3 rounded-xl bg-[#0A0A0B] text-emerald-300 font-mono text-[10px] overflow-x-auto leading-relaxed">
+                    {APPS_SCRIPT_CODE}
+                  </pre>
+                </div>
+              )}
             </form>
           </div>
         </div>
+      )}
+
+      {/* ============================================================
+          3. KELOLA PAKET & HARGA KATALOG RESMI (CANGGIH — OWNER, KEUANGAN & ADMIN MEDSOS)
+         ============================================================ */}
+      {subTab === 'packages' && canManagePackages && (
+        <ServiceCatalogManager packages={packages} onNotify={onNotify} onRefresh={onRefresh} />
       )}
 
       {/* ============================================================

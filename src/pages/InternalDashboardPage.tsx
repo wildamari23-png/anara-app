@@ -32,6 +32,10 @@ import {
   Trash2,
   AlertTriangle,
   Handshake,
+  FolderOpen,
+  Copy,
+  ExternalLink,
+  RefreshCw,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { downloadContractPdf } from '../lib/contractPdf';
@@ -110,6 +114,11 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const [curPassword, setCurPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [changingPw, setChangingPw] = useState(false);
+
+  // Google Drive Auto-Folder states (for Admin Medsos, Pemilik & Keuangan)
+  const [gdriveBusyId, setGdriveBusyId] = useState<string | null>(null);
+  const [editingGdriveId, setEditingGdriveId] = useState<string | null>(null);
+  const [gdriveManualUrl, setGdriveManualUrl] = useState('');
 
   // Web Push notification states
   const [pushStatus, setPushStatus] = useState<{ subscriptionsCount: number; myDevices: number }>({
@@ -253,7 +262,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
     { id: 'contracts', label: '8 Kontrak', icon: <FileSignature className="w-4 h-4" />, show: isExecutive },
     { id: 'finance', label: 'Keuangan', icon: <Wallet className="w-4 h-4" />, show: isExecutive },
     { id: 'automation', label: user.role === 'social_admin' ? 'Kalender Medsos' : 'Automasi & Medsos', icon: <Zap className="w-4 h-4" />, show: isExecutive || user.role === 'social_admin' },
-    { id: 'settings', label: user.role === 'owner' ? 'Setup & User' : user.role === 'social_admin' ? 'Paket & Layanan' : 'Akun & Audit', icon: <Settings className="w-4 h-4" />, show: true },
+    { id: 'settings', label: user.role === 'owner' ? 'Setup & Layanan' : user.role === 'social_admin' ? 'Kelola Layanan' : 'Layanan & Audit', icon: <Settings className="w-4 h-4" />, show: true },
   ];
 
   const handleEnablePush = async () => {
@@ -717,6 +726,90 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                         )}
                       </div>
 
+                      {/* AUTO GOOGLE DRIVE FOLDER BAR ON ORDER CARD (AFTER DP PAID — ADMIN MEDSOS, OWNER & FINANCE) */}
+                      {['owner', 'partner', 'social_admin'].includes(user.role) &&
+                        (Number(ord.is_dp_paid) === 1 ||
+                          Number(ord.is_fully_paid) === 1 ||
+                          ['pengerjaan', 'revisi', 'menunggu_pelunasan', 'serah_terima', 'selesai'].includes(ord.status)) && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="pt-2 border-t border-black/[0.05] flex flex-wrap items-center justify-between gap-1.5"
+                          >
+                            {ord.gdrive_folder_url ? (
+                              <>
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#2563EB]">
+                                  <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                                  <span>
+                                    {ord.gdrive_status === 'auto_created'
+                                      ? 'GDrive Auto ✓'
+                                      : ord.gdrive_status === 'manual'
+                                      ? 'GDrive Aktif'
+                                      : 'Folder GDrive'}
+                                  </span>
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigator.clipboard?.writeText(ord.gdrive_folder_url || '');
+                                      notify('ok', `Link Folder GDrive ${ord.order_number} berhasil disalin!`);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2563EB] text-white hover:bg-blue-700 text-[10px] font-bold transition"
+                                  >
+                                    <Copy className="w-3 h-3" /> Copy Link
+                                  </span>
+                                  <a
+                                    href={(() => {
+                                      const digits = (ord.client_whatsapp || '').replace(/\D/g, '');
+                                      const intl = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+                                      const msg = `Halo Kak ${ord.client_name}, terima kasih pembayaran DP untuk pesanan *${ord.order_number}* (${ord.package_name}) sudah diterima!\n\nSilakan unggah seluruh data/bahan proyek melalui folder Google Drive resmi berikut:\n📁 ${ord.gdrive_folder_url}\n\nKabari kami jika bahan sudah diunggah ya Kak. Terima kasih! — Tim ANARA (${OFFICIAL_WA_DISPLAY})`;
+                                      return intl
+                                        ? `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`
+                                        : buildWhatsAppLink(msg);
+                                    })()}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0F9D76]/12 text-[#0F9D76] hover:bg-[#0F9D76]/20 text-[10px] font-bold transition"
+                                  >
+                                    <MessageCircle className="w-3 h-3" /> WA
+                                  </a>
+                                </div>
+                              </>
+                            ) : (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  if (gdriveBusyId === ord.id) return;
+                                  setGdriveBusyId(ord.id);
+                                  try {
+                                    const res = await api.generateOrderDriveFolder(ord.id, false);
+                                    notify(
+                                      'ok',
+                                      res.gdrive_status === 'auto_created'
+                                        ? `Folder GDrive ${ord.order_number} berhasil dibuat otomatis!`
+                                        : `Link folder GDrive ${ord.order_number} siap digunakan!`
+                                    );
+                                    await refreshAll();
+                                  } catch (err) {
+                                    notify('err', err instanceof Error ? err.message : 'Gagal membuat folder GDrive.');
+                                  } finally {
+                                    setGdriveBusyId(null);
+                                  }
+                                }}
+                                className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#2563EB] hover:bg-blue-100 border border-blue-200 text-[10px] font-bold transition"
+                              >
+                                <FolderOpen className="w-3.5 h-3.5" />
+                                <span>{gdriveBusyId === ord.id ? 'Membuat Folder...' : '+ Generate Link Folder GDrive'}</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                       {isExecutive && (
                         <div className="pt-2 border-t border-black/[0.05] flex items-center justify-end gap-1.5">
                           {Number(ord.is_fully_paid) === 1 && ord.status === 'selesai' ? (
@@ -1141,6 +1234,204 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                     </button>
                   ))}
                 </div>
+
+                {/* ============================================================
+                    GOOGLE DRIVE AUTO-FOLDER BAHAN KLIEN (SETELAH DP BERHASIL)
+                    Bisa di-copy & dikelola oleh Admin Medsos, Pemilik, dan Keuangan
+                   ============================================================ */}
+                {['owner', 'partner', 'social_admin'].includes(user.role) &&
+                  (Number(selectedOrder.is_dp_paid) === 1 ||
+                    Number(selectedOrder.is_fully_paid) === 1 ||
+                    ['pengerjaan', 'revisi', 'menunggu_pelunasan', 'serah_terima', 'selesai'].includes(
+                      selectedOrder.status
+                    )) && (
+                    <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-50/90 via-indigo-50/60 to-emerald-50/60 border border-blue-200/80 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB] flex items-center gap-1">
+                            <FolderOpen className="w-3.5 h-3.5" /> Folder Bahan Klien (Google Drive)
+                          </span>
+                          <p className="text-xs font-bold text-[#0A0A0B] mt-0.5 truncate">
+                            {selectedOrder.gdrive_folder_name ||
+                              `[ANARA] ${selectedOrder.order_number} - ${selectedOrder.client_name}`}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                            selectedOrder.gdrive_status === 'auto_created'
+                              ? 'bg-[#0F9D76] text-white'
+                              : selectedOrder.gdrive_status === 'manual'
+                              ? 'bg-[#2563EB] text-white'
+                              : 'bg-amber-100 text-amber-800 border border-amber-300'
+                          }`}
+                        >
+                          {selectedOrder.gdrive_status === 'auto_created'
+                            ? 'Auto-Created ✓'
+                            : selectedOrder.gdrive_status === 'manual'
+                            ? 'Link Kustom'
+                            : selectedOrder.gdrive_status === 'root_fallback'
+                            ? 'Folder Induk'
+                            : 'Siap Setup'}
+                        </span>
+                      </div>
+
+                      {selectedOrder.gdrive_folder_url ? (
+                        <>
+                          <div className="p-2.5 rounded-xl bg-white/90 border border-blue-200/70 text-[11px] font-mono text-[#1E3A8A] break-all">
+                            {selectedOrder.gdrive_folder_url}
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(selectedOrder.gdrive_folder_url || '');
+                                notify('ok', `Link Folder GDrive ${selectedOrder.order_number} berhasil disalin!`);
+                              }}
+                              className="py-2 px-3 rounded-xl bg-[#2563EB] text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 hover:bg-blue-700 active:scale-95 transition"
+                            >
+                              <Copy className="w-3.5 h-3.5" /> Copy Link GDrive
+                            </button>
+                            <a
+                              href={(() => {
+                                const digits = (selectedOrder.client_whatsapp || '').replace(/\D/g, '');
+                                const intl = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+                                const msg = `Halo Kak ${selectedOrder.client_name}, terima kasih pembayaran DP untuk pesanan *${selectedOrder.order_number}* (${selectedOrder.package_name}) sudah berhasil!\n\nSilakan unggah seluruh data/bahan proyek melalui folder Google Drive resmi berikut:\n📁 ${selectedOrder.gdrive_folder_url}\n\nKabari kami setelah bahan selesai diunggah agar tim langsung memproses ya Kak. Terima kasih! — Tim ANARA (${OFFICIAL_WA_DISPLAY})`;
+                                return intl
+                                  ? `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`
+                                  : buildWhatsAppLink(msg);
+                              })()}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="py-2 px-3 rounded-xl bg-[#0F9D76] text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-95 active:scale-95 transition"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" /> Kirim ke WA Klien
+                            </a>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                            <div className="flex items-center gap-2">
+                              <a
+                                href={selectedOrder.gdrive_folder_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-bold text-[#2563EB] hover:underline"
+                              >
+                                <ExternalLink className="w-3 h-3" /> Buka Folder
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const msg = `Halo Kak ${selectedOrder.client_name}, silakan upload data bahan untuk pesanan ${selectedOrder.order_number} di folder Google Drive berikut:\n${selectedOrder.gdrive_folder_url}`;
+                                  navigator.clipboard?.writeText(msg);
+                                  notify('ok', 'Teks pesan + link GDrive berhasil disalin!');
+                                }}
+                                className="font-semibold text-[#52525B] hover:text-[#0A0A0B] hover:underline"
+                              >
+                                Copy Pesan + Link
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingGdriveId(
+                                    editingGdriveId === selectedOrder.id ? null : selectedOrder.id
+                                  );
+                                  setGdriveManualUrl(selectedOrder.gdrive_folder_url || '');
+                                }}
+                                className="font-semibold text-[#7C3AED] hover:underline"
+                              >
+                                {editingGdriveId === selectedOrder.id ? 'Batal' : 'Edit Link'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={gdriveBusyId === selectedOrder.id}
+                                onClick={async () => {
+                                  setGdriveBusyId(selectedOrder.id);
+                                  try {
+                                    const res = await api.generateOrderDriveFolder(selectedOrder.id, true);
+                                    notify(
+                                      'ok',
+                                      res.gdrive_status === 'auto_created'
+                                        ? 'Folder Google Drive baru berhasil digenerate otomatis!'
+                                        : 'Link folder diperbarui (pasang URL Apps Script di Setup → Payment, Email & GDrive untuk auto-create folder nyata).'
+                                    );
+                                    await refreshAll();
+                                  } catch (err) {
+                                    notify('err', err instanceof Error ? err.message : 'Gagal generate ulang.');
+                                  } finally {
+                                    setGdriveBusyId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 font-semibold text-[#0A0A0B] hover:underline disabled:opacity-40"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${gdriveBusyId === selectedOrder.id ? 'animate-spin' : ''}`}
+                                />
+                                Generate Ulang
+                              </button>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={gdriveBusyId === selectedOrder.id}
+                          onClick={async () => {
+                            setGdriveBusyId(selectedOrder.id);
+                            try {
+                              await api.generateOrderDriveFolder(selectedOrder.id, false);
+                              notify('ok', 'Link folder Google Drive berhasil dibuat!');
+                              await refreshAll();
+                            } catch (err) {
+                              notify('err', err instanceof Error ? err.message : 'Gagal membuat folder GDrive.');
+                            } finally {
+                              setGdriveBusyId(null);
+                            }
+                          }}
+                          className="w-full py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-blue-700 transition"
+                        >
+                          <FolderOpen className="w-4 h-4" />
+                          <span>
+                            {gdriveBusyId === selectedOrder.id
+                              ? 'Membuat Folder Google Drive...'
+                              : 'Generate Link Folder Google Drive Sekarang'}
+                          </span>
+                        </button>
+                      )}
+
+                      {editingGdriveId === selectedOrder.id && (
+                        <div className="pt-2 border-t border-blue-200/70 flex gap-2">
+                          <input
+                            type="url"
+                            value={gdriveManualUrl}
+                            onChange={(e) => setGdriveManualUrl(e.target.value)}
+                            placeholder="https://drive.google.com/drive/folders/..."
+                            className="flex-1 px-3 py-2 rounded-xl bg-white border border-blue-200 text-xs font-mono"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await api.updateOrderDriveFolder(selectedOrder.id, {
+                                  gdrive_folder_url: gdriveManualUrl.trim(),
+                                });
+                                setEditingGdriveId(null);
+                                notify('ok', 'Link Folder Google Drive diperbarui!');
+                                await refreshAll();
+                              } catch (err) {
+                                notify('err', err instanceof Error ? err.message : 'Link tidak valid.');
+                              }
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-[#0A0A0B] text-white text-xs font-bold shrink-0"
+                          >
+                            Simpan
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                 {/* Real File Upload & Files List */}
                 <div className="pt-3 border-t border-black/[0.06] space-y-3">

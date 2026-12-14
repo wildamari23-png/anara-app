@@ -246,6 +246,32 @@ export const api = {
       { method: 'POST', body: JSON.stringify(payload) }
     ),
 
+  generateOrderDriveFolder: (orderId: string, force = false) =>
+    apiFetch<{
+      ok: boolean;
+      reused?: boolean;
+      gdrive_folder_url: string;
+      gdrive_folder_id?: string;
+      gdrive_folder_name: string;
+      gdrive_status: 'auto_created' | 'manual' | 'root_fallback' | 'needs_setup';
+      errorDetail?: string;
+    }>(`/api/orders/${orderId}/gdrive-folder`, {
+      method: 'POST',
+      body: JSON.stringify({ force }),
+    }),
+
+  updateOrderDriveFolder: (orderId: string, payload: { gdrive_folder_url: string; gdrive_folder_name?: string }) =>
+    apiFetch<{
+      ok: boolean;
+      gdrive_folder_url: string;
+      gdrive_folder_id?: string | null;
+      gdrive_folder_name: string;
+      gdrive_status: 'manual';
+    }>(`/api/orders/${orderId}/gdrive-folder`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
   getFileDownloadUrl: (fileUrl: string | null) => {
     if (!fileUrl) return '#';
     if (fileUrl.startsWith('/api/')) return `${API_BASE}${fileUrl}`;
@@ -333,18 +359,26 @@ export const api = {
   updatePackage: (id: string, payload: Record<string, unknown>) =>
     apiFetch<{ ok: boolean }>(`/api/packages/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
+  deletePackage: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/packages/${id}`, { method: 'DELETE' }),
+
   getPackages: () => apiFetch<{ packages: PackageItem[] }>('/api/packages'),
 
   createPackage: (payload: {
     unit: 'studio' | 'edukasi' | 'tech';
     name: string;
     tagline: string;
+    description?: string;
     price_type: 'fixed' | 'range';
     price_min: number;
     price_max: number;
     dp_scheme: '50/50' | '30/70' | '100/0';
     est_days: number;
+    revisions_included?: number;
     deliverables: string[];
+    is_featured?: boolean;
+    is_active?: boolean;
+    sort_order?: number;
   }) => apiFetch<{ ok: boolean; id: string }>('/api/packages', { method: 'POST', body: JSON.stringify(payload) }),
 
   getUsers: () =>

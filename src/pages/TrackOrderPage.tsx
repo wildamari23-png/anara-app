@@ -20,6 +20,9 @@ import {
   Sparkles,
   XCircle,
   Ban,
+  FolderOpen,
+  Copy,
+  ExternalLink,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { downloadContractPdf } from '../lib/contractPdf';
@@ -1226,6 +1229,45 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
               )}
             </div>
           )}
+
+          {/* Google Drive Client Bahan Upload Folder (Auto-unlocked after DP/Lunas!) */}
+          {(Number(data.order.is_dp_paid) === 1 || Number(data.order.is_fully_paid) === 1) &&
+            data.order.gdrive_folder_url &&
+            ['auto_created', 'manual', 'root_fallback'].includes(String(data.order.gdrive_status || '')) && (
+              <div className="bg-gradient-to-r from-blue-50 via-indigo-50/60 to-emerald-50/70 rounded-3xl p-5 sm:p-6 border border-blue-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
+                    <FolderOpen className="w-3.5 h-3.5" /> Folder Upload Data Bahan Anda (Google Drive)
+                  </span>
+                  <h3 className="text-base font-display font-bold text-[#0A0A0B]">
+                    {data.order.gdrive_folder_name || `Folder Bahan ${data.order.order_number}`}
+                  </h3>
+                  <p className="text-xs text-[#52525B]">
+                    Pembayaran DP Anda sudah terkonfirmasi! Silakan unggah naskah, foto, video, atau referensi bahan proyek Anda langsung ke folder Google Drive resmi berikut.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <a
+                    href={data.order.gdrive_folder_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#2563EB] text-white text-xs font-bold hover:bg-blue-700 active:scale-95 transition shadow-md shadow-blue-500/20"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Buka &amp; Upload Bahan
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(data.order.gdrive_folder_url || '');
+                      setActionMsg('Link Folder Google Drive berhasil disalin!');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white border border-blue-200 text-[#1E3A8A] text-xs font-bold hover:bg-blue-50 transition"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Salin Link
+                  </button>
+                </div>
+              </div>
+            )}
 
           {/* Files & Timeline Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

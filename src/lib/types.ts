@@ -35,8 +35,10 @@ export interface PackageItem {
   est_days: number;
   revisions_included: number;
   deliverables: string[];
+  deliverables_json?: string;
   is_featured: number;
   is_active: number;
+  sort_order?: number;
 }
 
 export interface PublicInfo {
@@ -180,6 +182,10 @@ export interface OrderRecord {
   testimonial_consent: number;
   media_consent: number;
   is_sample: number;
+  gdrive_folder_url?: string | null;
+  gdrive_folder_id?: string | null;
+  gdrive_folder_name?: string | null;
+  gdrive_status?: 'auto_created' | 'manual' | 'root_fallback' | 'needs_setup' | null;
   created_at: string;
   updated_at?: string;
   sop_checks?: SopCheck[];
