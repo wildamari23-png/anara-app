@@ -42,6 +42,9 @@ import {
   Package,
   Store,
   ChevronRight,
+  Camera,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { downloadContractPdf } from '../lib/contractPdf';
@@ -54,6 +57,7 @@ import {
   ContractItem,
   FinanceSplit,
   MediaCalendarItem,
+  MyWalletData,
   NotificationLog,
   OrderLineItem,
   OrderRecord,
@@ -81,6 +85,8 @@ import { EditOrderModal } from '../components/EditOrderModal';
 import { FinanceMonitorPanel } from '../components/FinanceMonitorPanel';
 import { ExpenseManagerPanel } from '../components/ExpenseManagerPanel';
 import { OwnerControlPanel } from '../components/OwnerControlPanel';
+import { AvatarUploadModal } from '../components/AvatarUploadModal';
+import { WalletDetailModal } from '../components/WalletDetailModal';
 
 type InternalTab = 'overview' | 'kanban' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
 
@@ -88,6 +94,7 @@ interface InternalDashboardPageProps {
   user: AuthUser | null;
   activeTab?: InternalTab;
   onChangeTab?: (t: InternalTab) => void;
+  onUpdateUser?: (u: AuthUser) => void;
   onOpenCatalog?: () => void;
   onOpenLogin: () => void;
 }
@@ -96,6 +103,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
   user,
   activeTab,
   onChangeTab,
+  onUpdateUser,
   onOpenCatalog,
   onOpenLogin,
 }) => {
@@ -108,6 +116,30 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
   };
   const [financeSubTab, setFinanceSubTab] = useState<'income' | 'expenses' | 'tools'>('income');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Personal Wallet & Avatar states (for Owner, Finance, Admin Medsos & Worker!)
+  const [wallet, setWallet] = useState<MyWalletData | null>(null);
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [hideBalance, setHideBalance] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('anara_hide_balance') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleHideBalance = () => {
+    setHideBalance((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('anara_hide_balance', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   // Data states
   const [summary, setSummary] = useState<Awaited<ReturnType<typeof api.getDashboardSummary>> | null>(null);
@@ -194,12 +226,30 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
     setTimeout(() => setToast(null), 4800);
   };
 
+  const refreshWallet = async () => {
+    if (!user) return;
+    setWalletLoading(true);
+    try {
+      const w = await api.getMyWallet();
+      setWallet(w);
+    } catch {
+      // ignore offline wallet error
+    } finally {
+      setWalletLoading(false);
+    }
+  };
+
   const refreshAll = async () => {
     if (!user) return;
     try {
-      const [sumRes, ordRes] = await Promise.all([api.getDashboardSummary(), api.getOrders()]);
+      const [sumRes, ordRes, walRes] = await Promise.all([
+        api.getDashboardSummary(),
+        api.getOrders(),
+        api.getMyWallet().catch(() => null),
+      ]);
       setSummary(sumRes);
       setOrders(ordRes.orders);
+      if (walRes) setWallet(walRes);
       if (selectedOrder) {
         const fresh = ordRes.orders.find((o) => o.id === selectedOrder.id) || null;
         setSelectedOrder(fresh);
@@ -397,14 +447,25 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
       <div className="flex flex-col lg:flex-row gap-6 items-start">
         {/* DESKTOP LEFT SIDEBAR (Profile Card + Pill Navigation) */}
         <aside className="hidden lg:flex lg:flex-col w-72 shrink-0 gap-4 sticky top-20 self-start">
-          {/* Profile Card — Inspired by Reference Profile Screen */}
+          {/* Profile Card — With Editable Avatar + Interactive Saldo Card */}
           <div className="bg-white rounded-[28px] p-5 border border-slate-200/75 shadow-[0_6px_26px_rgba(15,23,42,0.04)] text-center space-y-3.5">
-            <div className="relative w-16 h-16 mx-auto">
-              <div className="w-16 h-16 rounded-full bg-ocean-hero text-white font-display font-black text-xl flex items-center justify-center shadow-md">
-                {userInitials}
+            <button
+              type="button"
+              onClick={() => setAvatarModalOpen(true)}
+              className="relative w-18 h-18 mx-auto block group focus:outline-none"
+              title="Klik untuk ganti foto profil"
+            >
+              <div className="w-18 h-18 rounded-full overflow-hidden bg-ocean-hero text-white font-display font-black text-xl flex items-center justify-center shadow-md ring-2 ring-[#E4FF54]/70 group-hover:ring-[#111318] transition">
+                {user.avatar_url ? (
+                  <img src={user.avatar_url} alt={user.name} className="w-full h-full object-cover" />
+                ) : (
+                  userInitials
+                )}
               </div>
-              <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white" />
-            </div>
+              <span className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-[#111318] text-[#E4FF54] border-2 border-white flex items-center justify-center shadow-sm group-hover:scale-110 transition">
+                <Camera className="w-3 h-3" />
+              </span>
+            </button>
 
             <div>
               <h2 className="text-base font-display font-black uppercase text-[#111318] leading-tight">
@@ -415,6 +476,43 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
                 <BadgeCheck className="w-3.5 h-3.5 text-[#0F9D76]" />
               </div>
               <p className="text-[11px] text-[#64748B] mt-1">{user.title}</p>
+            </div>
+
+            {/* Clickable Personal Saldo Card (Desktop Sidebar) */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setWalletModalOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') setWalletModalOpen(true);
+              }}
+              className="text-left rounded-[22px] bg-[#111318] text-white p-3.5 space-y-2 shadow-md hover:bg-zinc-900 active:scale-[0.98] transition cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[9px] font-label font-extrabold text-[#E4FF54] flex items-center gap-1">
+                  <Wallet className="w-3 h-3" /> {wallet?.balance_label || 'SALDO SAYA'}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleHideBalance();
+                  }}
+                  className="p-1 rounded-full bg-white/10 hover:bg-white/20 text-white/85"
+                  aria-label="Sembunyikan atau tampilkan saldo"
+                >
+                  {hideBalance ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                </button>
+              </div>
+              <div className="text-lg font-display font-black text-[#E4FF54] tracking-tight">
+                {wallet ? (hideBalance ? 'Rp •••••••' : formatIDR(wallet.available_balance)) : 'Memuat...'}
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-slate-300 pt-0.5 border-t border-white/10">
+                <span>Cair tgl 5</span>
+                <span className="font-bold text-[#E4FF54] inline-flex items-center gap-0.5">
+                  Rincian <ChevronRight className="w-3 h-3" />
+                </span>
+              </div>
             </div>
 
             {/* 3 Mini Pastel Stat Pills (Matches Mockup!) */}
@@ -524,16 +622,27 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
 
         {/* MAIN WORKSPACE COLUMN */}
         <div className="flex-1 min-w-0 w-full space-y-5">
-          {/* MOBILE / TABLET PROFILE & STAT HEADER (Matches Reference Profile Screen!) */}
+          {/* MOBILE / TABLET PROFILE & SALDO CARD (Exact Area Requested!) */}
           <div className="lg:hidden bg-white rounded-[28px] p-5 border border-slate-200/75 shadow-[0_6px_24px_rgba(15,23,42,0.04)] space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="relative shrink-0">
-                  <div className="w-13 h-13 rounded-full bg-ocean-hero text-white font-display font-black text-base flex items-center justify-center shadow-sm">
-                    {userInitials}
+                <button
+                  type="button"
+                  onClick={() => setAvatarModalOpen(true)}
+                  className="relative shrink-0 group focus:outline-none"
+                  title="Ketuk untuk ganti foto profil"
+                >
+                  <div className="w-14 h-14 rounded-full overflow-hidden bg-ocean-hero text-white font-display font-black text-base flex items-center justify-center shadow-sm ring-2 ring-[#E4FF54]/80">
+                    {user.avatar_url ? (
+                      <img src={user.avatar_url} alt={user.name} className="w-full h-full object-cover" />
+                    ) : (
+                      userInitials
+                    )}
                   </div>
-                  <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white" />
-                </div>
+                  <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#111318] text-[#E4FF54] border-2 border-white flex items-center justify-center shadow-sm">
+                    <Camera className="w-3 h-3" />
+                  </span>
+                </button>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <h1 className="text-base sm:text-lg font-display font-black uppercase text-[#111318] truncate">
@@ -577,6 +686,71 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
                     {pushStatus.myDevices > 0 ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
                   </button>
                 )}
+              </div>
+            </div>
+
+            {/* Interactive Clickable Saldo Card — Works for Pemilik, Keuangan, Admin Medsos & Pekerja! */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setWalletModalOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') setWalletModalOpen(true);
+              }}
+              className="rounded-[24px] bg-[#111318] text-white p-4 shadow-md active:scale-[0.98] transition cursor-pointer space-y-2.5"
+              style={{
+                background:
+                  'radial-gradient(circle at 92% 15%, rgba(228,255,84,0.18) 0%, transparent 45%), linear-gradient(145deg, #111318 0%, #1B2432 100%)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-full bg-[#E4FF54] text-[#111318] flex items-center justify-center shrink-0">
+                    <Wallet className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="text-[10px] font-label font-extrabold text-white/85">
+                    {wallet?.balance_label || 'SALDO SAYA'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleHideBalance();
+                    }}
+                    className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"
+                    aria-label="Tampilkan atau sembunyikan saldo"
+                  >
+                    {hideBalance ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                  </button>
+                  <span className="px-2.5 py-1 rounded-full bg-[#E4FF54] text-[#111318] text-[10px] font-display font-extrabold inline-flex items-center gap-0.5">
+                    Rincian <ChevronRight className="w-3 h-3" />
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-end justify-between gap-2">
+                <div>
+                  <div className="text-2xl sm:text-3xl font-display font-black text-[#E4FF54] tracking-tight leading-none">
+                    {wallet ? (hideBalance ? 'Rp •••••••' : formatIDR(wallet.available_balance)) : 'Memuat saldo...'}
+                  </div>
+                  <div className="text-[11px] text-slate-300 mt-1.5 flex items-center gap-2 flex-wrap">
+                    {wallet?.salary_meta ? (
+                      <>
+                        <span>Gaji Tetap: <strong className="text-white">{hideBalance ? '•••' : formatIDR(wallet.salary_meta.monthly_salary)}/bln</strong></span>
+                        <span>·</span>
+                        <span>Cair Tgl 5</span>
+                      </>
+                    ) : wallet ? (
+                      <>
+                        <span>Total Hak: <strong className="text-white">{hideBalance ? '•••' : formatIDR(wallet.total_earned)}</strong></span>
+                        <span>·</span>
+                        <span>Sudah Cair: <strong className="text-emerald-400">{hideBalance ? '•••' : formatIDR(wallet.total_paid)}</strong></span>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2941,6 +3115,26 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
 
       <ContractDocumentModal contract={previewContract} onClose={() => setPreviewContract(null)} />
       <InvoiceDocumentModal invoice={previewInvoice} onClose={() => setPreviewInvoice(null)} />
+      <AvatarUploadModal
+        open={avatarModalOpen}
+        user={user}
+        initials={userInitials}
+        onClose={() => setAvatarModalOpen(false)}
+        onUpdated={(updated) => {
+          onUpdateUser?.(updated);
+          notify('ok', updated.avatar_url ? 'Foto profil berhasil diperbarui!' : 'Foto profil dikembalikan ke inisial.');
+        }}
+      />
+      <WalletDetailModal
+        open={walletModalOpen}
+        wallet={wallet}
+        loading={walletLoading}
+        hideBalance={hideBalance}
+        onToggleHide={toggleHideBalance}
+        onRefresh={refreshWallet}
+        onOpenFinanceTab={isExecutive ? () => setTab('finance') : undefined}
+        onClose={() => setWalletModalOpen(false)}
+      />
       <ManualOrderModal
         open={manualOrderOpen}
         packages={settingsData?.packages || []}

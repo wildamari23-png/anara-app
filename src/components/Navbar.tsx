@@ -345,9 +345,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onClick={() => setView('internal')}
                   className="inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full bg-[#111318] text-white text-xs font-bold hover:opacity-95 active:scale-95 transition shadow-sm"
                 >
-                  <span className="w-6 h-6 rounded-full bg-[#E4FF54] text-[#111318] flex items-center justify-center">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                  </span>
+                  {user.avatar_url ? (
+                    <img
+                      src={user.avatar_url}
+                      alt={user.name}
+                      className="w-6 h-6 rounded-full object-cover border border-[#E4FF54]"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-[#E4FF54] text-[#111318] flex items-center justify-center">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                    </span>
+                  )}
                   <span className="max-w-[90px] truncate">{user.name.split(' ')[0]}</span>
                 </button>
                 <button

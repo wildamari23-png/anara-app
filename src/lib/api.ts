@@ -7,6 +7,7 @@ import {
   ExpenseRecord,
   FinanceSplit,
   MediaCalendarItem,
+  MyWalletData,
   NotificationLog,
   OrderRecord,
   PackageItem,
@@ -167,6 +168,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ current_password, new_password }),
     }),
+
+  updateAvatar: (avatar_url: string | null) =>
+    apiFetch<{ ok: boolean; avatar_url: string | null; user: AuthUser }>('/api/auth/avatar', {
+      method: 'POST',
+      body: JSON.stringify({ avatar_url }),
+    }),
+
+  getMyWallet: () => apiFetch<MyWalletData>('/api/auth/my-wallet'),
 
   me: () => apiFetch<{ user: AuthUser }>('/api/auth/me'),
 

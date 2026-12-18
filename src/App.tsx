@@ -227,6 +227,7 @@ export function App() {
                     user={user}
                     activeTab={internalTab}
                     onChangeTab={setInternalTab}
+                    onUpdateUser={(u) => setUser(u)}
                     onOpenCatalog={() => {
                       setView('catalog');
                       window.scrollTo({ top: 0, behavior: 'smooth' });

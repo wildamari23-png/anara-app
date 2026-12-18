@@ -19,6 +19,54 @@ export interface AuthUser {
   role: UserRole;
   title: string;
   unit: string;
+  avatar_url?: string | null;
+}
+
+export interface MyWalletEntry {
+  id: string;
+  title: string;
+  subtitle: string;
+  amount: number;
+  date: string;
+  tag: string;
+}
+
+export interface MyWalletPayout {
+  id: string;
+  code: string;
+  title: string;
+  category: string;
+  amount: number;
+  date: string;
+  method: string;
+}
+
+export interface MyWalletData {
+  role: UserRole;
+  role_label: string;
+  balance_label: string;
+  available_balance: number;
+  total_earned: number;
+  total_paid: number;
+  next_payday: string;
+  entries: MyWalletEntry[];
+  payouts: MyWalletPayout[];
+  salary_meta?: {
+    monthly_salary: number;
+    max_umr: number;
+    payday_day: number;
+    bonus_pct: number;
+    bonus_estimate: number;
+    current_month_paid: number;
+    current_month_remaining: number;
+    months_active: number;
+  };
+  company_snapshot?: {
+    cash_balance: number;
+    emergency_fund: number;
+    monthly_revenue: number;
+    active_phase: number;
+  };
 }
 
 export interface PackageItem {
