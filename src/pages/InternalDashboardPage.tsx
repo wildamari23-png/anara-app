@@ -45,6 +45,7 @@ import {
   Camera,
   Eye,
   EyeOff,
+  MessageSquare,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { downloadContractPdf } from '../lib/contractPdf';
@@ -87,13 +88,17 @@ import { ExpenseManagerPanel } from '../components/ExpenseManagerPanel';
 import { OwnerControlPanel } from '../components/OwnerControlPanel';
 import { AvatarUploadModal } from '../components/AvatarUploadModal';
 import { WalletDetailModal } from '../components/WalletDetailModal';
+import { TeamChatPanel } from '../components/TeamChatPanel';
 
-type InternalTab = 'overview' | 'kanban' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
+type InternalTab = 'overview' | 'kanban' | 'chat' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
 
 interface InternalDashboardPageProps {
   user: AuthUser | null;
   activeTab?: InternalTab;
   onChangeTab?: (t: InternalTab) => void;
+  chatUnread?: number;
+  chatOnlineCount?: number;
+  onChatRead?: () => void;
   onUpdateUser?: (u: AuthUser) => void;
   onOpenCatalog?: () => void;
   onOpenLogin: () => void;
@@ -103,6 +108,9 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
   user,
   activeTab,
   onChangeTab,
+  chatUnread = 0,
+  chatOnlineCount = 0,
+  onChatRead,
   onUpdateUser,
   onOpenCatalog,
   onOpenLogin,
@@ -354,6 +362,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
   const tabs: Array<{ id: InternalTab; label: string; icon: React.ReactNode; show: boolean }> = [
     { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard className="w-4 h-4" />, show: true },
     { id: 'kanban', label: 'Papan Order', icon: <Kanban className="w-4 h-4" />, show: true },
+    { id: 'chat', label: 'Chat Tim', icon: <MessageSquare className="w-4 h-4" />, show: true },
     { id: 'invoices', label: 'Invoice', icon: <ReceiptText className="w-4 h-4" />, show: isExecutive },
     { id: 'contracts', label: '8 Kontrak', icon: <FileSignature className="w-4 h-4" />, show: isExecutive },
     { id: 'finance', label: 'Keuangan', icon: <Wallet className="w-4 h-4" />, show: isExecutive },
@@ -598,6 +607,18 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
                         {totalOrdersCount}
                       </span>
                     )}
+                    {t.id === 'chat' && (
+                      <span className="relative z-10 flex items-center gap-1">
+                        {chatOnlineCount > 0 && (
+                          <span className="w-2 h-2 rounded-full bg-emerald-400" title={`${chatOnlineCount} Online`} />
+                        )}
+                        {chatUnread > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
+                            {chatUnread}
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -801,6 +822,35 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
                   {tabs.find((t) => t.id === tab)?.label || 'Ringkasan'}
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={() => setTab('chat')}
+                className="w-full p-3.5 rounded-2xl bg-[#F4F7FA] hover:bg-slate-100/90 flex items-center justify-between gap-3 active:scale-[0.98] transition text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="relative w-10 h-10 rounded-full bg-sky-100 text-[#0284C7] flex items-center justify-center shrink-0">
+                    <MessageSquare className="w-5 h-5" />
+                    {chatOnlineCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-[#111318] flex items-center gap-1.5">
+                      <span>Grup Chat Tim ANARA</span>
+                      {chatUnread > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
+                          {chatUnread} baru
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#64748B] truncate">
+                      {chatOnlineCount > 0 ? `${chatOnlineCount} anggota online · ` : ''}Pemilik, Keuangan, Medsos &amp; Pekerja
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+              </button>
+
               {onOpenCatalog && (
                 <button
                   type="button"
@@ -911,6 +961,35 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
                     <div className="text-xs sm:text-sm font-bold text-[#111318]">Papan Order &amp; Link GDrive</div>
                     <div className="text-[11px] text-[#64748B] truncate">
                       {totalOrdersCount} order · {inProgressOrdersCount} sedang berjalan
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTab('chat')}
+                className="w-full p-3.5 rounded-2xl bg-[#F4F7FA] hover:bg-slate-100/90 flex items-center justify-between gap-3 active:scale-[0.98] transition text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="relative w-10 h-10 rounded-full bg-sky-100 text-[#0284C7] flex items-center justify-center shrink-0">
+                    <MessageSquare className="w-5 h-5" />
+                    {chatOnlineCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-[#111318] flex items-center gap-1.5">
+                      <span>Grup Chat Tim ANARA</span>
+                      {chatUnread > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
+                          {chatUnread} baru
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#64748B] truncate">
+                      {chatOnlineCount > 0 ? `${chatOnlineCount} anggota online · ` : ''}Pemilik, Keuangan, Medsos &amp; Pekerja
                     </div>
                   </div>
                 </div>
@@ -1250,6 +1329,15 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
               </div>
             )}
           </div>
+        </motion.div>
+      )}
+
+      {/* ============================================================
+          TAB CHAT: GRUP CHAT TIM ANARA (WA 3-STATE TICKS + ONLINE)
+         ============================================================ */}
+      {tab === 'chat' && (
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+          <TeamChatPanel user={user} orders={orders} onUnreadCleared={onChatRead} />
         </motion.div>
       )}
 

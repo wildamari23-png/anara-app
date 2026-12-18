@@ -24,6 +24,7 @@ import {
   ChevronRight,
   X,
   RefreshCw,
+  MessageSquare,
 } from 'lucide-react';
 import { AuthUser } from '../lib/types';
 import { OFFICIAL_WA_DISPLAY, OFFICIAL_WA_URL } from '../lib/format';
@@ -32,6 +33,7 @@ export type AppView = 'catalog' | 'track' | 'internal';
 export type InternalTab =
   | 'overview'
   | 'kanban'
+  | 'chat'
   | 'invoices'
   | 'contracts'
   | 'finance'
@@ -45,6 +47,8 @@ interface NavbarProps {
   setInternalTab: (t: InternalTab) => void;
   user: AuthUser | null;
   cartCount: number;
+  chatUnread?: number;
+  chatOnlineCount?: number;
   onOpenCart: () => void;
   onOpenLogin: () => void;
   onLogout: () => void;
@@ -59,6 +63,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   setInternalTab,
   user,
   cartCount,
+  chatUnread = 0,
+  chatOnlineCount = 0,
   onOpenCart,
   onOpenLogin,
   onLogout,
@@ -102,12 +108,13 @@ export const Navbar: React.FC<NavbarProps> = ({
     }, 140);
   };
 
-  // Full Admin Bottom Dock Items (Tailored by role!)
+  // Full Admin Bottom Dock Items (Tailored by role + Direct Chat Tim with Unread Badge!)
   const adminDockItems: Array<{
     key: string;
     label: string;
     icon: React.ReactNode;
     active: boolean;
+    badge?: number;
     onClick: () => void;
   }> = isExecutive
     ? [
@@ -126,6 +133,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick: () => openAdminTab('kanban'),
         },
         {
+          key: 'chat',
+          label: 'Chat',
+          icon: <MessageSquare className="w-5 h-5" />,
+          active: view === 'internal' && internalTab === 'chat',
+          badge: chatUnread,
+          onClick: () => openAdminTab('chat'),
+        },
+        {
           key: 'finance',
           label: 'Keuangan',
           icon: <Wallet className="w-5 h-5" />,
@@ -133,18 +148,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick: () => openAdminTab('finance'),
         },
         {
-          key: 'catalog',
-          label: 'Katalog',
-          icon: <Store className="w-5 h-5" />,
-          active: view === 'catalog',
-          onClick: openPublicCatalog,
-        },
-        {
           key: 'more',
           label: 'Menu',
           icon: <Grid2x2 className="w-5 h-5" />,
           active:
             adminMenuOpen ||
+            view === 'catalog' ||
             view === 'track' ||
             (view === 'internal' && ['invoices', 'contracts', 'automation', 'settings'].includes(internalTab)),
           onClick: () => setAdminMenuOpen(true),
@@ -167,18 +176,19 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick: () => openAdminTab('kanban'),
         },
         {
+          key: 'chat',
+          label: 'Chat',
+          icon: <MessageSquare className="w-5 h-5" />,
+          active: view === 'internal' && internalTab === 'chat',
+          badge: chatUnread,
+          onClick: () => openAdminTab('chat'),
+        },
+        {
           key: 'settings',
           label: 'Layanan',
           icon: <Settings className="w-5 h-5" />,
           active: view === 'internal' && internalTab === 'settings',
           onClick: () => openAdminTab('settings'),
-        },
-        {
-          key: 'automation',
-          label: 'Medsos',
-          icon: <Zap className="w-5 h-5" />,
-          active: view === 'internal' && internalTab === 'automation',
-          onClick: () => openAdminTab('automation'),
         },
         {
           key: 'catalog',
@@ -202,6 +212,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           icon: <Kanban className="w-5 h-5" />,
           active: view === 'internal' && internalTab === 'kanban',
           onClick: () => openAdminTab('kanban'),
+        },
+        {
+          key: 'chat',
+          label: 'Chat',
+          icon: <MessageSquare className="w-5 h-5" />,
+          active: view === 'internal' && internalTab === 'chat',
+          badge: chatUnread,
+          onClick: () => openAdminTab('chat'),
         },
         {
           key: 'catalog',
@@ -282,6 +300,33 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Right Quick Actions */}
           <div className="flex items-center gap-2">
+            {/* Quick Team Chat Pill (Visible whenever logged in!) */}
+            {user && (
+              <button
+                type="button"
+                onClick={() => openAdminTab('chat')}
+                className={`relative inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-bold transition active:scale-95 ${
+                  view === 'internal' && internalTab === 'chat'
+                    ? 'bg-[#111318] text-[#E4FF54] border-[#111318]'
+                    : 'bg-white hover:bg-slate-50 text-[#111318] border-slate-200/80'
+                }`}
+                title="Buka Grup Chat Tim ANARA"
+              >
+                <span className="relative">
+                  <MessageSquare className="w-4 h-4" />
+                  {chatOnlineCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
+                  )}
+                </span>
+                <span className="hidden sm:inline">Chat Tim</span>
+                {chatUnread > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">
+                    {chatUnread > 99 ? '99+' : chatUnread}
+                  </span>
+                )}
+              </button>
+            )}
+
             {!user && onReplayIntro && (
               <button
                 type="button"
@@ -420,6 +465,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   {item.label}
                 </span>
+                {item.badge && item.badge > 0 ? (
+                  <span className="absolute top-1 right-2 z-20 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center border-2 border-white">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>

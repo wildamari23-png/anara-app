@@ -2,6 +2,9 @@ import {
   AuditLogItem,
   AuthUser,
   AutomationRule,
+  ChatMember,
+  ChatMessageItem,
+  ChatStatusSummary,
   ContractItem,
   ExpenseCategory,
   ExpenseRecord,
@@ -176,6 +179,30 @@ export const api = {
     }),
 
   getMyWallet: () => apiFetch<MyWalletData>('/api/auth/my-wallet'),
+
+  getChatStatus: () => apiFetch<ChatStatusSummary>('/api/chat/status'),
+
+  getChatMessages: (room = 'general') =>
+    apiFetch<{ room: string; members: ChatMember[]; messages: ChatMessageItem[]; server_time: string }>(
+      `/api/chat/messages?room=${encodeURIComponent(room)}`
+    ),
+
+  sendChatMessage: (payload: {
+    body: string;
+    room_id?: string;
+    reply_to_id?: string | null;
+    reply_preview?: string | null;
+    order_ref?: string | null;
+  }) =>
+    apiFetch<{ message: ChatMessageItem }>('/api/chat/messages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteChatMessage: (id: string) =>
+    apiFetch<{ ok: boolean; id: string }>(`/api/chat/messages/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 
   me: () => apiFetch<{ user: AuthUser }>('/api/auth/me'),
 

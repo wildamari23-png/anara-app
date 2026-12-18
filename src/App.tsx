@@ -56,6 +56,8 @@ export function App() {
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [chatUnread, setChatUnread] = useState(0);
+  const [chatOnlineCount, setChatOnlineCount] = useState(0);
 
   const [installOpen, setInstallOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -109,6 +111,34 @@ export function App() {
         });
     }
   }, []);
+
+  // Lightweight background presence & WA delivery heartbeat (every 15s when logged in)
+  useEffect(() => {
+    if (!user) {
+      setChatUnread(0);
+      setChatOnlineCount(0);
+      return;
+    }
+    const ping = () => {
+      if (document.visibilityState !== 'visible') return;
+      api
+        .getChatStatus()
+        .then((res) => {
+          setChatUnread(res.unread_count || 0);
+          setChatOnlineCount(res.online_count || 0);
+        })
+        .catch(() => {
+          // ignore transient errors
+        });
+    };
+    ping();
+    const timer = window.setInterval(ping, 15000);
+    window.addEventListener('focus', ping);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', ping);
+    };
+  }, [user?.id]);
 
   const addToCart = useCallback((pkg: PackageItem) => {
     setCart((prev) => {
@@ -170,6 +200,8 @@ export function App() {
           setInternalTab={setInternalTab}
           user={user}
           cartCount={cartCount}
+          chatUnread={chatUnread}
+          chatOnlineCount={chatOnlineCount}
           onOpenCart={() => setCartOpen(true)}
           onOpenLogin={() => setLoginOpen(true)}
           onLogout={handleLogout}
@@ -227,6 +259,9 @@ export function App() {
                     user={user}
                     activeTab={internalTab}
                     onChangeTab={setInternalTab}
+                    chatUnread={chatUnread}
+                    chatOnlineCount={chatOnlineCount}
+                    onChatRead={() => setChatUnread(0)}
                     onUpdateUser={(u) => setUser(u)}
                     onOpenCatalog={() => {
                       setView('catalog');

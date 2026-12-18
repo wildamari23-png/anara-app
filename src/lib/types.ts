@@ -69,6 +69,46 @@ export interface MyWalletData {
   };
 }
 
+export interface ChatMember {
+  id: string;
+  name: string;
+  role: UserRole;
+  title: string;
+  avatar_url?: string | null;
+  last_seen_at?: string | null;
+  is_online: boolean;
+}
+
+export interface ChatReceiptUser {
+  user_id: string;
+  name: string;
+  role: UserRole;
+  at: string;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  room_id: string;
+  sender_id: string;
+  sender_name: string;
+  sender_role: UserRole;
+  sender_avatar?: string | null;
+  body: string;
+  reply_to_id?: string | null;
+  reply_preview?: string | null;
+  order_ref?: string | null;
+  created_at: string;
+  delivered_by: ChatReceiptUser[];
+  read_by: ChatReceiptUser[];
+  tick_status: 'sent' | 'delivered' | 'read';
+}
+
+export interface ChatStatusSummary {
+  unread_count: number;
+  online_count: number;
+  online_users: Array<{ id: string; name: string; role: UserRole }>;
+}
+
 export interface PackageItem {
   id: string;
   unit: UnitType;
