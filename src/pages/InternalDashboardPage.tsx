@@ -40,6 +40,8 @@ import {
   Clock,
   ArrowRight,
   Package,
+  Store,
+  ChevronRight,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { downloadContractPdf } from '../lib/contractPdf';
@@ -84,11 +86,26 @@ type InternalTab = 'overview' | 'kanban' | 'invoices' | 'contracts' | 'finance' 
 
 interface InternalDashboardPageProps {
   user: AuthUser | null;
+  activeTab?: InternalTab;
+  onChangeTab?: (t: InternalTab) => void;
+  onOpenCatalog?: () => void;
   onOpenLogin: () => void;
 }
 
-export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ user, onOpenLogin }) => {
-  const [tab, setTab] = useState<InternalTab>('overview');
+export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
+  user,
+  activeTab,
+  onChangeTab,
+  onOpenCatalog,
+  onOpenLogin,
+}) => {
+  const [localTab, setLocalTab] = useState<InternalTab>('overview');
+  const tab = activeTab ?? localTab;
+  const setTab = (next: InternalTab) => {
+    setLocalTab(next);
+    onChangeTab?.(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [financeSubTab, setFinanceSubTab] = useState<'income' | 'expenses' | 'tools'>('income');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -486,17 +503,33 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                   </button>
                 );
               })}
+
+            {onOpenCatalog && (
+              <div className="pt-2 mt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={onOpenCatalog}
+                  className="w-full px-4 py-3 rounded-2xl text-xs font-extrabold text-[#111318] bg-[#E4FF54]/45 hover:bg-[#E4FF54] flex items-center justify-between gap-2 transition"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Store className="w-4 h-4" />
+                    <span>Lihat Katalog Publik</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </nav>
         </aside>
 
         {/* MAIN WORKSPACE COLUMN */}
         <div className="flex-1 min-w-0 w-full space-y-5">
-          {/* MOBILE / TABLET PROFILE & STAT HEADER (Exact Reference Profile Screen Vibe!) */}
+          {/* MOBILE / TABLET PROFILE & STAT HEADER (Matches Reference Profile Screen!) */}
           <div className="lg:hidden bg-white rounded-[28px] p-5 border border-slate-200/75 shadow-[0_6px_24px_rgba(15,23,42,0.04)] space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="relative shrink-0">
-                  <div className="w-12 h-12 rounded-full bg-ocean-hero text-white font-display font-black text-base flex items-center justify-center shadow-sm">
+                  <div className="w-13 h-13 rounded-full bg-ocean-hero text-white font-display font-black text-base flex items-center justify-center shadow-sm">
                     {userInitials}
                   </div>
                   <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white" />
@@ -509,7 +542,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                     <BadgeCheck className="w-4 h-4 text-[#0F9D76] shrink-0" />
                   </div>
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#E4FF54] text-[#111318]">
+                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#E4FF54] text-[#111318]">
                       {roleLabel}
                     </span>
                     <span className="text-[11px] text-[#64748B] truncate">{user.title}</span>
@@ -518,6 +551,17 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                {canManageOrders && (
+                  <button
+                    type="button"
+                    onClick={() => setManualOrderOpen(true)}
+                    className="w-9 h-9 rounded-full bg-[#E4FF54] text-[#111318] flex items-center justify-center shadow-xs active:scale-95 transition"
+                    title="Tambah Order Manual"
+                    aria-label="Tambah Order Manual"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.6]" />
+                  </button>
+                )}
                 {isExecutive && (
                   <button
                     onClick={handleEnablePush}
@@ -528,58 +572,74 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
                         : 'bg-[#111318] text-[#E4FF54]'
                     }`}
                     title="Aktifkan Notif HP"
+                    aria-label="Aktifkan Notif HP"
                   >
                     {pushStatus.myDevices > 0 ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
                   </button>
                 )}
-                <button
-                  onClick={onOpenLogin}
-                  className="px-3 py-2 rounded-full bg-[#F4F7FA] border border-slate-200 text-[11px] font-bold text-[#111318] active:scale-95 transition"
-                >
-                  Ganti
-                </button>
               </div>
             </div>
 
-            {/* 3 Vibrant Pastel Stat Tiles (Matches Mockup!) */}
-            <div className="grid grid-cols-3 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setTab('kanban')}
-                className="rounded-2xl bg-emerald-50 border border-emerald-100 p-3 text-center active:scale-95 transition"
-              >
-                <div className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto mb-1.5 shadow-xs">
-                  <Package className="w-4 h-4" />
-                </div>
-                <div className="text-[10px] font-bold text-emerald-700">Total Order</div>
-                <div className="text-base font-display font-black text-[#111318]">{totalOrdersCount}</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('kanban')}
-                className="rounded-2xl bg-amber-50 border border-amber-100 p-3 text-center active:scale-95 transition"
-              >
-                <div className="w-8 h-8 rounded-full bg-amber-500 text-white flex items-center justify-center mx-auto mb-1.5 shadow-xs">
-                  <Clock className="w-4 h-4" />
-                </div>
-                <div className="text-[10px] font-bold text-amber-700">Berjalan</div>
-                <div className="text-base font-display font-black text-[#111318]">{inProgressOrdersCount}</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('kanban')}
-                className="rounded-2xl bg-orange-50 border border-orange-100 p-3 text-center active:scale-95 transition"
-              >
-                <div className="w-8 h-8 rounded-full bg-orange-500 text-white flex items-center justify-center mx-auto mb-1.5 shadow-xs">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-                <div className="text-[10px] font-bold text-orange-700">Selesai</div>
-                <div className="text-base font-display font-black text-[#111318]">{completedOrdersCount}</div>
-              </button>
+            {/* 3 Vibrant Pastel Stat Tiles (Exact Reference Style!) */}
+            {tab === 'overview' && (
+              <div className="grid grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setTab('kanban')}
+                  className="rounded-[22px] bg-emerald-50 border border-emerald-100 p-3 text-center active:scale-95 transition"
+                >
+                  <div className="w-9 h-9 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto mb-1.5 shadow-xs">
+                    <Package className="w-4 h-4" />
+                  </div>
+                  <div className="text-[10px] font-bold text-emerald-700">Total Order</div>
+                  <div className="text-lg font-display font-black text-[#111318]">{totalOrdersCount}</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('kanban')}
+                  className="rounded-[22px] bg-amber-50 border border-amber-100 p-3 text-center active:scale-95 transition"
+                >
+                  <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center mx-auto mb-1.5 shadow-xs">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div className="text-[10px] font-bold text-amber-700">Berjalan</div>
+                  <div className="text-lg font-display font-black text-[#111318]">{inProgressOrdersCount}</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('kanban')}
+                  className="rounded-[22px] bg-orange-50 border border-orange-100 p-3 text-center active:scale-95 transition"
+                >
+                  <div className="w-9 h-9 rounded-full bg-orange-500 text-white flex items-center justify-center mx-auto mb-1.5 shadow-xs">
+                    <CheckCircle2 className="w-4 h-4" />
+                  </div>
+                  <div className="text-[10px] font-bold text-orange-700">Selesai</div>
+                  <div className="text-lg font-display font-black text-[#111318]">{completedOrdersCount}</div>
+                </button>
+              </div>
+            )}
+
+            {/* Active Page Indicator on Mobile (bottom dock handles switching cleanly) + Tablet Horizontal Pill Bar */}
+            <div className="md:hidden flex items-center justify-between pt-1 border-t border-slate-100">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-[#111318]" />
+                <span className="text-xs font-display font-black uppercase text-[#111318]">
+                  {tabs.find((t) => t.id === tab)?.label || 'Ringkasan'}
+                </span>
+              </div>
+              {onOpenCatalog && (
+                <button
+                  type="button"
+                  onClick={onOpenCatalog}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#F4F7FA] text-[11px] font-bold text-[#111318] active:scale-95 transition"
+                >
+                  <Store className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>Lihat Katalog</span>
+                </button>
+              )}
             </div>
 
-            {/* Mobile Horizontal Pill Module Switcher */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+            <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
               {tabs
                 .filter((t) => t.show)
                 .map((t) => {
@@ -647,7 +707,143 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
           TAB 1: RINGKASAN & TARGET 2027
          ============================================================ */}
       {tab === 'overview' && summary && (
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+          {/* Quick App-Style Menu Rows (Exact Reference Mockup "Settings" Row Vibe!) */}
+          <div className="bg-white rounded-[28px] p-5 border border-slate-200/75 shadow-[0_6px_24px_rgba(15,23,42,0.04)] space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-display font-black uppercase text-[#111318]">Akses Cepat Pengelola</h2>
+              {canManageOrders && (
+                <button
+                  type="button"
+                  onClick={() => setManualOrderOpen(true)}
+                  className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#E4FF54] text-[#111318] text-[11px] font-display font-extrabold active:scale-95 transition"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Order Manual
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setTab('kanban')}
+                className="w-full p-3.5 rounded-2xl bg-[#F4F7FA] hover:bg-slate-100/90 flex items-center justify-between gap-3 active:scale-[0.98] transition text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-full bg-emerald-100 text-[#0F9D76] flex items-center justify-center shrink-0">
+                    <Kanban className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-[#111318]">Papan Order &amp; Link GDrive</div>
+                    <div className="text-[11px] text-[#64748B] truncate">
+                      {totalOrdersCount} order · {inProgressOrdersCount} sedang berjalan
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+              </button>
+
+              {onOpenCatalog && (
+                <button
+                  type="button"
+                  onClick={onOpenCatalog}
+                  className="w-full p-3.5 rounded-2xl bg-[#F4F7FA] hover:bg-slate-100/90 flex items-center justify-between gap-3 active:scale-[0.98] transition text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-10 h-10 rounded-full bg-[#E4FF54] text-[#111318] flex items-center justify-center shrink-0">
+                      <Store className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold text-[#111318]">Lihat Katalog Layanan</div>
+                      <div className="text-[11px] text-[#64748B] truncate">
+                        Buka katalog publik Studio, Edukasi &amp; Tech
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                </button>
+              )}
+
+              {isExecutive && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setTab('finance')}
+                    className="w-full p-3.5 rounded-2xl bg-[#F4F7FA] hover:bg-slate-100/90 flex items-center justify-between gap-3 active:scale-[0.98] transition text-left"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                        <Wallet className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-bold text-[#111318]">Keuangan &amp; Pengeluaran</div>
+                        <div className="text-[11px] text-[#64748B] truncate">Pemasukan, gaji, bagi hasil &amp; PDF</div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('invoices')}
+                    className="w-full p-3.5 rounded-2xl bg-[#F4F7FA] hover:bg-slate-100/90 flex items-center justify-between gap-3 active:scale-[0.98] transition text-left"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-full bg-blue-100 text-[#2563EB] flex items-center justify-center shrink-0">
+                        <ReceiptText className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-bold text-[#111318]">Invoice &amp; Kontrak Digital</div>
+                        <div className="text-[11px] text-[#64748B] truncate">Tagihan QRIS/Midtrans &amp; unduh PDF</div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setTab('settings')}
+                className="w-full p-3.5 rounded-2xl bg-[#F4F7FA] hover:bg-slate-100/90 flex items-center justify-between gap-3 active:scale-[0.98] transition text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-full bg-violet-100 text-[#7C3AED] flex items-center justify-center shrink-0">
+                    <Settings className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-[#111318]">
+                      {user.role === 'owner' ? 'Kelola Layanan & Setup Aplikasi' : 'Kelola Layanan & Akun'}
+                    </div>
+                    <div className="text-[11px] text-[#64748B] truncate">Tambah/edit paket, GDrive &amp; kata sandi</div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+              </button>
+
+              {(isExecutive || user.role === 'social_admin') && (
+                <button
+                  type="button"
+                  onClick={() => setTab('automation')}
+                  className="w-full p-3.5 rounded-2xl bg-[#F4F7FA] hover:bg-slate-100/90 flex items-center justify-between gap-3 active:scale-[0.98] transition text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-10 h-10 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center shrink-0">
+                      <Calendar className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold text-[#111318]">
+                        {user.role === 'social_admin' ? 'Kalender Medsos' : 'Automasi & Kalender Medsos'}
+                      </div>
+                      <div className="text-[11px] text-[#64748B] truncate">Jadwal konten &amp; notifikasi otomatis</div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Background HP Push Notification Callout (Android & iOS) */}
           {isExecutive && (
             <div className="bg-white rounded-3xl p-5 border border-[#7C3AED]/20 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">

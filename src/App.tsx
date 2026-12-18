@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { AppView, Navbar } from './components/Navbar';
+import { AppView, InternalTab, Navbar } from './components/Navbar';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { CatalogPage } from './pages/CatalogPage';
 import type { CartItem } from './components/CartCheckoutDrawer';
@@ -45,6 +45,7 @@ export function App() {
   });
 
   const [view, setView] = useState<AppView>('catalog');
+  const [internalTab, setInternalTab] = useState<InternalTab>('overview');
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [publicInfo, setPublicInfo] = useState<PublicInfo | null>(null);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
@@ -165,6 +166,8 @@ export function App() {
             setView(v);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          internalTab={internalTab}
+          setInternalTab={setInternalTab}
           user={user}
           cartCount={cartCount}
           onOpenCart={() => setCartOpen(true)}
@@ -220,7 +223,16 @@ export function App() {
                 transition={{ duration: 0.2 }}
               >
                 <Suspense fallback={<PageLoader />}>
-                  <InternalDashboardPage user={user} onOpenLogin={() => setLoginOpen(true)} />
+                  <InternalDashboardPage
+                    user={user}
+                    activeTab={internalTab}
+                    onChangeTab={setInternalTab}
+                    onOpenCatalog={() => {
+                      setView('catalog');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onOpenLogin={() => setLoginOpen(true)}
+                  />
                 </Suspense>
               </motion.div>
             )}
@@ -248,6 +260,7 @@ export function App() {
               onClose={() => setLoginOpen(false)}
               onSuccess={(loggedUser) => {
                 setUser(loggedUser);
+                setInternalTab('overview');
                 setView('internal');
               }}
             />
