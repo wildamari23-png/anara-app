@@ -37,7 +37,7 @@ export function App() {
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('track')) return false;
+      if (params.get('track') || params.get('open')) return false;
       return !sessionStorage.getItem('anara_intro_seen_v5');
     } catch {
       return true;
@@ -74,9 +74,15 @@ export function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const trackParam = params.get('track');
+    const openParam = params.get('open');
     if (trackParam) {
       setTrackOrderNumber(trackParam.trim());
       setView('track');
+      setShowSplash(false);
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (openParam === 'chat') {
+      setInternalTab('chat');
+      setView('internal');
       setShowSplash(false);
       window.history.replaceState({}, '', window.location.pathname);
     }

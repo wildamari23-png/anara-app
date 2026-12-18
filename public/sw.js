@@ -1,4 +1,4 @@
-const CACHE_NAME = 'anara-app-shell-v2';
+const CACHE_NAME = 'anara-app-shell-v3';
 const STATIC_ASSETS = [
   './',
   './manifest.webmanifest',
@@ -72,6 +72,9 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
+          if (targetUrl && targetUrl !== './' && 'navigate' in client) {
+            client.navigate(targetUrl).catch(() => {});
+          }
           return client.focus();
         }
       }

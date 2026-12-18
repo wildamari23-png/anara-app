@@ -250,14 +250,16 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
   const refreshAll = async () => {
     if (!user) return;
     try {
-      const [sumRes, ordRes, walRes] = await Promise.all([
+      const [sumRes, ordRes, walRes, pStatAll] = await Promise.all([
         api.getDashboardSummary(),
         api.getOrders(),
         api.getMyWallet().catch(() => null),
+        api.getPushStatus().catch(() => ({ subscriptionsCount: 0, myDevices: 0 })),
       ]);
       setSummary(sumRes);
       setOrders(ordRes.orders);
       if (walRes) setWallet(walRes);
+      setPushStatus(pStatAll);
       if (selectedOrder) {
         const fresh = ordRes.orders.find((o) => o.id === selectedOrder.id) || null;
         setSelectedOrder(fresh);
@@ -429,6 +431,38 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
     .map((s) => s[0])
     .join('')
     .toUpperCase();
+
+  // FULL-SCREEN EXACT-FIT CHAT MODE: Fits seamlessly between Top Header and Bottom Admin Dock (NO Saldo & NO User Profile Card!)
+  if (tab === 'chat') {
+    return (
+      <div className="fixed inset-x-0 top-[calc(4rem+max(0.6rem,env(safe-area-inset-top,0px)))] bottom-[calc(4.9rem+max(0.75rem,env(safe-area-inset-bottom,0px)))] md:bottom-0 z-30 bg-[#EEF2F6]">
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className={`fixed top-20 right-4 left-4 sm:left-auto sm:max-w-md z-50 px-5 py-3 rounded-full shadow-2xl border text-xs font-bold flex items-center gap-2 ${
+              toast.type === 'ok'
+                ? 'bg-[#111318] text-white border-[#E4FF54]/40'
+                : 'bg-rose-600 text-white border-rose-400'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full shrink-0 ${toast.type === 'ok' ? 'bg-[#E4FF54]' : 'bg-white'}`} />
+            <span>{toast.text}</span>
+          </motion.div>
+        )}
+        <TeamChatPanel
+          user={user}
+          orders={orders}
+          fullScreen
+          pushActive={pushStatus.myDevices > 0}
+          pushLoading={pushLoading}
+          onEnablePush={handleEnablePush}
+          onBack={() => setTab('overview')}
+          onUnreadCleared={onChatRead}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 sm:py-7 pb-nav-safe md:pb-16">
@@ -1329,15 +1363,6 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
               </div>
             )}
           </div>
-        </motion.div>
-      )}
-
-      {/* ============================================================
-          TAB CHAT: GRUP CHAT TIM ANARA (WA 3-STATE TICKS + ONLINE)
-         ============================================================ */}
-      {tab === 'chat' && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <TeamChatPanel user={user} orders={orders} onUnreadCleared={onChatRead} />
         </motion.div>
       )}
 
