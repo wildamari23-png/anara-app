@@ -488,9 +488,10 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
 
       {/* Responsive Desktop Sidebar + Main Content Layout */}
       <div className="flex flex-col lg:flex-row gap-6 items-start">
-        {/* DESKTOP LEFT SIDEBAR (Profile Card + Pill Navigation) */}
+        {/* DESKTOP LEFT SIDEBAR (Profile + Saldo ONLY on Beranda, Nav Rail Always Visible) */}
         <aside className="hidden lg:flex lg:flex-col w-72 shrink-0 gap-4 sticky top-20 self-start">
-          {/* Profile Card — With Editable Avatar + Interactive Saldo Card */}
+          {/* Profile & Saldo Card — ONLY shown on Beranda (overview) */}
+          {tab === 'overview' && (
           <div className="bg-white rounded-[28px] p-5 border border-slate-200/75 shadow-[0_6px_26px_rgba(15,23,42,0.04)] text-center space-y-3.5">
             <button
               type="button"
@@ -606,6 +607,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
               </button>
             </div>
           </div>
+          )}
 
           {/* Vertical Navigation Rail */}
           <nav className="bg-white rounded-[28px] p-3 border border-slate-200/75 shadow-[0_6px_26px_rgba(15,23,42,0.04)] space-y-1">
@@ -677,7 +679,8 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
 
         {/* MAIN WORKSPACE COLUMN */}
         <div className="flex-1 min-w-0 w-full space-y-5">
-          {/* MOBILE / TABLET PROFILE & SALDO CARD (Exact Area Requested!) */}
+          {/* MOBILE / TABLET: PROFILE & SALDO CARD — HANYA TAMPIL DI BERANDA (overview)! */}
+          {tab === 'overview' ? (
           <div className="lg:hidden bg-white rounded-[28px] p-5 border border-slate-200/75 shadow-[0_6px_24px_rgba(15,23,42,0.04)] space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -848,43 +851,14 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
               </div>
             )}
 
-            {/* Active Page Indicator on Mobile (bottom dock handles switching cleanly) + Tablet Horizontal Pill Bar */}
-            <div className="md:hidden flex items-center justify-between pt-1 border-t border-slate-100">
+            {/* Active Page Indicator on Mobile (clean, no overlapping chat box!) + Tablet Horizontal Pill Bar */}
+            <div className="md:hidden flex items-center justify-between pt-2 border-t border-slate-100">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[#111318]" />
                 <span className="text-xs font-display font-black uppercase text-[#111318]">
-                  {tabs.find((t) => t.id === tab)?.label || 'Ringkasan'}
+                  Ringkasan Beranda
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setTab('chat')}
-                className="w-full p-3.5 rounded-2xl bg-[#F4F7FA] hover:bg-slate-100/90 flex items-center justify-between gap-3 active:scale-[0.98] transition text-left"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="relative w-10 h-10 rounded-full bg-sky-100 text-[#0284C7] flex items-center justify-center shrink-0">
-                    <MessageSquare className="w-5 h-5" />
-                    {chatOnlineCount > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-bold text-[#111318] flex items-center gap-1.5">
-                      <span>Grup Chat Tim ANARA</span>
-                      {chatUnread > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
-                          {chatUnread} baru
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-[#64748B] truncate">
-                      {chatOnlineCount > 0 ? `${chatOnlineCount} anggota online · ` : ''}Pemilik, Keuangan, Medsos &amp; Pekerja
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
-              </button>
-
               {onOpenCatalog && (
                 <button
                   type="button"
@@ -926,6 +900,58 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
                 })}
             </div>
           </div>
+          ) : (
+          /* COMPACT HEADER ON NON-BERANDA TABS (NO PROFILE & NO SALDO CARD!) */
+          <div className="lg:hidden bg-white rounded-[22px] px-4 py-3 border border-slate-200/75 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#E4FF54] ring-2 ring-[#111318] shrink-0" />
+                <h1 className="text-sm sm:text-base font-display font-black uppercase text-[#111318] truncate">
+                  {tabs.find((t) => t.id === tab)?.label || 'Dasbor'}
+                </h1>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {canManageOrders && tab === 'kanban' && (
+                  <button
+                    type="button"
+                    onClick={() => setManualOrderOpen(true)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#E4FF54] text-[#111318] text-[11px] font-display font-extrabold active:scale-95 transition"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Order Manual
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {tabs
+                .filter((t) => t.show)
+                .map((t) => {
+                  const active = tab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => setTab(t.id)}
+                      className={`relative px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap flex items-center gap-1.5 transition ${
+                        active ? 'text-white' : 'text-[#64748B] bg-[#F4F7FA]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="internal-subtab-pill-compact"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-full bg-[#111318]"
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center gap-1.5">
+                        <span className={active ? 'text-[#E4FF54]' : ''}>{t.icon}</span>
+                        {t.label}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+          )}
 
           {/* DESKTOP TOP WORKSPACE BAR */}
           <div className="hidden lg:flex items-center justify-between gap-4 bg-white rounded-[26px] px-6 py-4 border border-slate-200/75 shadow-xs">
