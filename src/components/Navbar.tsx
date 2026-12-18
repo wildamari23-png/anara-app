@@ -57,8 +57,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      {/* Top App Bar — Clean Modern White Glass */}
-      <header className="no-print sticky top-0 z-40 pt-safe bg-[#F4F7FA]/85 backdrop-blur-xl border-b border-slate-200/70">
+      {/* Top App Bar — Clean Lightweight Surface (60fps on Android & iPhone) */}
+      <header className="no-print sticky top-0 z-40 pt-safe bg-[#F4F7FA]/95 md:backdrop-blur-md border-b border-slate-200/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand Logo */}
           <button
@@ -202,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         aria-label="Navigasi Mobile"
         className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 px-4 pb-safe pt-2 pointer-events-none"
       >
-        <div className="pointer-events-auto max-w-md mx-auto bg-white/95 backdrop-blur-2xl rounded-full shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-slate-200/80 px-2 py-2 flex items-center justify-between gap-1">
+        <div className="pointer-events-auto max-w-md mx-auto bg-white rounded-full shadow-[0_10px_30px_rgba(15,23,42,0.14)] border border-slate-200/90 px-2 py-2 flex items-center justify-between gap-1">
           {/* Tab 1: Beranda */}
           <button
             type="button"

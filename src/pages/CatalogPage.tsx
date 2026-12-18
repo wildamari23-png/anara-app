@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -34,7 +34,10 @@ import {
 } from '../lib/format';
 import { Anara3DCharacter } from '../components/Anara3DCharacter';
 import { CartItem } from '../components/CartCheckoutDrawer';
-import { ServiceDetailModal } from '../components/ServiceDetailModal';
+
+const ServiceDetailModal = lazy(() =>
+  import('../components/ServiceDetailModal').then((m) => ({ default: m.ServiceDetailModal }))
+);
 
 interface CatalogPageProps {
   packages: PackageItem[];
@@ -310,16 +313,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               backgroundSize: '20px 20px',
             }}
           />
-          <motion.div
-            animate={{ scale: [1, 1.15, 1], x: [0, 20, 0] }}
-            transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-            className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#E4FF54]/20 blur-3xl"
-          />
-          <motion.div
-            animate={{ scale: [1, 1.12, 1], y: [0, -14, 0] }}
-            transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-            className="pointer-events-none absolute -bottom-24 left-8 w-72 h-72 rounded-full bg-[#7C3AED]/35 blur-3xl"
-          />
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
             <div className="lg:col-span-7 space-y-5">
@@ -505,24 +498,19 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             </button>
           </div>
         ) : (
-          <motion.div layout className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
-            {filteredPackages.map((pkg, idx) => {
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            {filteredPackages.map((pkg) => {
               const theme = UNIT_CARD_THEME[pkg.unit];
               const meta = UNIT_META[pkg.unit];
               const inCart = cart.find((c) => c.pkg.id === pkg.id);
 
               return (
-                <motion.article
-                  layout
+                <article
                   key={pkg.id}
-                  initial={{ opacity: 0, y: 18, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ delay: Math.min(idx * 0.035, 0.3), duration: 0.32 }}
-                  whileHover={{ y: -5 }}
-                  className={`group bg-white rounded-[26px] p-2.5 sm:p-3 border transition-all flex flex-col justify-between ${
+                  className={`group bg-white rounded-[26px] p-2.5 sm:p-3 border transition-transform duration-200 hover:-translate-y-1 flex flex-col justify-between ${
                     inCart
-                      ? 'border-[#111318] ring-2 ring-[#E4FF54] shadow-[0_14px_34px_rgba(17,19,24,0.12)]'
-                      : 'border-slate-200/75 shadow-[0_4px_20px_rgba(15,23,42,0.04)] hover:shadow-[0_18px_36px_rgba(15,23,42,0.09)]'
+                      ? 'border-[#111318] ring-2 ring-[#E4FF54] shadow-[0_10px_28px_rgba(17,19,24,0.1)]'
+                      : 'border-slate-200/75 shadow-[0_4px_18px_rgba(15,23,42,0.04)] hover:shadow-[0_14px_30px_rgba(15,23,42,0.08)]'
                   }`}
                 >
                   <div>
@@ -668,10 +656,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       </div>
                     )}
                   </div>
-                </motion.article>
+                </article>
               );
             })}
-          </motion.div>
+          </div>
         )}
       </section>
 
@@ -799,17 +787,21 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         </motion.div>
       )}
 
-      {/* App-Style Product Details Bottom Sheet / Modal */}
-      <ServiceDetailModal
-        pkg={detailPkg}
-        inCartQty={detailPkg ? cart.find((c) => c.pkg.id === detailPkg.id)?.qty || 0 : 0}
-        onClose={() => setDetailPkg(null)}
-        onAddOnly={(p) => onAddToCart(p)}
-        onAddAndCheckout={(p) => {
-          onAddToCart(p);
-          onOpenCart();
-        }}
-      />
+      {/* App-Style Product Details Bottom Sheet / Modal (Lazy-loaded on tap) */}
+      {detailPkg && (
+        <Suspense fallback={null}>
+          <ServiceDetailModal
+            pkg={detailPkg}
+            inCartQty={cart.find((c) => c.pkg.id === detailPkg.id)?.qty || 0}
+            onClose={() => setDetailPkg(null)}
+            onAddOnly={(p) => onAddToCart(p)}
+            onAddAndCheckout={(p) => {
+              onAddToCart(p);
+              onOpenCart();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

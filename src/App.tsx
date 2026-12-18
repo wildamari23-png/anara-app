@@ -1,16 +1,37 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AppView, Navbar } from './components/Navbar';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { CatalogPage } from './pages/CatalogPage';
-import { TrackOrderPage } from './pages/TrackOrderPage';
-import { InternalDashboardPage } from './pages/InternalDashboardPage';
-import { CartCheckoutDrawer, CartItem } from './components/CartCheckoutDrawer';
-import { LoginModal } from './components/LoginModal';
-import { BeforeInstallPromptEvent, InstallPwaModal } from './components/InstallPwaModal';
+import type { CartItem } from './components/CartCheckoutDrawer';
+import type { BeforeInstallPromptEvent } from './components/InstallPwaModal';
 import { AuthUser, PackageItem, PublicInfo } from './lib/types';
 import { api, getAuthToken, setAuthToken } from './lib/api';
 import { FALLBACK_PACKAGES, FALLBACK_PUBLIC_INFO } from './lib/fallbackStore';
+
+// Lazy-load heavy views & drawers so initial mobile load stays ultra-fast
+const TrackOrderPage = lazy(() =>
+  import('./pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage }))
+);
+const InternalDashboardPage = lazy(() =>
+  import('./pages/InternalDashboardPage').then((m) => ({ default: m.InternalDashboardPage }))
+);
+const CartCheckoutDrawer = lazy(() =>
+  import('./components/CartCheckoutDrawer').then((m) => ({ default: m.CartCheckoutDrawer }))
+);
+const LoginModal = lazy(() =>
+  import('./components/LoginModal').then((m) => ({ default: m.LoginModal }))
+);
+const InstallPwaModal = lazy(() =>
+  import('./components/InstallPwaModal').then((m) => ({ default: m.InstallPwaModal }))
+);
+
+const PageLoader: React.FC = () => (
+  <div className="max-w-5xl mx-auto px-4 py-14 flex flex-col items-center justify-center gap-3 text-center">
+    <div className="w-10 h-10 rounded-full border-[3px] border-slate-200 border-t-[#111318] animate-spin" />
+    <p className="text-xs font-bold text-[#64748B]">Memuat halaman...</p>
+  </div>
+);
 
 export function App() {
   const [showSplash, setShowSplash] = useState<boolean>(() => {
@@ -88,7 +109,7 @@ export function App() {
     }
   }, []);
 
-  const addToCart = (pkg: PackageItem) => {
+  const addToCart = useCallback((pkg: PackageItem) => {
     setCart((prev) => {
       const idx = prev.findIndex((i) => i.pkg.id === pkg.id);
       if (idx >= 0) {
@@ -96,31 +117,31 @@ export function App() {
       }
       return [...prev, { pkg, qty: 1 }];
     });
-  };
+  }, []);
 
-  const updateCartQty = (pkgId: string, delta: number) => {
+  const updateCartQty = useCallback((pkgId: string, delta: number) => {
     setCart((prev) =>
       prev
         .map((i) => (i.pkg.id === pkgId ? { ...i, qty: i.qty + delta } : i))
         .filter((i) => i.qty > 0)
     );
-  };
+  }, []);
 
-  const removeFromCart = (pkgId: string) => {
+  const removeFromCart = useCallback((pkgId: string) => {
     setCart((prev) => prev.filter((i) => i.pkg.id !== pkgId));
-  };
+  }, []);
 
-  const handleGoTrack = (orderNumber?: string) => {
+  const handleGoTrack = useCallback((orderNumber?: string) => {
     if (orderNumber) setTrackOrderNumber(orderNumber);
     setView('track');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     setAuthToken(null);
     setUser(null);
     setView('catalog');
-  };
+  }, []);
 
   const handleTriggerInstall = async () => {
     if (!deferredPrompt) return;
@@ -133,100 +154,118 @@ export function App() {
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
 
   return (
-    <div className="min-h-[100dvh] bg-[#F4F7FA] text-[#111318] flex flex-col">
-      {/* Animated Web Entry Splash Overlay */}
-      <WelcomeSplash visible={showSplash} onFinish={handleFinishSplash} />
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-[100dvh] bg-[#F4F7FA] text-[#111318] flex flex-col">
+        {/* Lightweight Animated Web Entry Splash */}
+        <WelcomeSplash visible={showSplash} onFinish={handleFinishSplash} />
 
-      <Navbar
-        view={view}
-        setView={(v) => {
-          setView(v);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        user={user}
-        cartCount={cartCount}
-        onOpenCart={() => setCartOpen(true)}
-        onOpenLogin={() => setLoginOpen(true)}
-        onLogout={handleLogout}
-        onOpenInstall={() => setInstallOpen(true)}
-        onReplayIntro={() => setShowSplash(true)}
-      />
+        <Navbar
+          view={view}
+          setView={(v) => {
+            setView(v);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          user={user}
+          cartCount={cartCount}
+          onOpenCart={() => setCartOpen(true)}
+          onOpenLogin={() => setLoginOpen(true)}
+          onLogout={handleLogout}
+          onOpenInstall={() => setInstallOpen(true)}
+          onReplayIntro={() => setShowSplash(true)}
+        />
 
-      <main className="flex-1">
-        <AnimatePresence mode="wait">
-          {view === 'catalog' && (
-            <motion.div
-              key="catalog"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <CatalogPage
-                packages={packages}
-                publicInfo={publicInfo}
-                loading={loadingCatalog}
-                cart={cart}
-                onAddToCart={addToCart}
-                onUpdateCartQty={updateCartQty}
-                onOpenCart={() => setCartOpen(true)}
-                onGoTrack={handleGoTrack}
-              />
-            </motion.div>
-          )}
+        <main className="flex-1">
+          <AnimatePresence mode="wait">
+            {view === 'catalog' && (
+              <motion.div
+                key="catalog"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                <CatalogPage
+                  packages={packages}
+                  publicInfo={publicInfo}
+                  loading={loadingCatalog}
+                  cart={cart}
+                  onAddToCart={addToCart}
+                  onUpdateCartQty={updateCartQty}
+                  onOpenCart={() => setCartOpen(true)}
+                  onGoTrack={handleGoTrack}
+                />
+              </motion.div>
+            )}
 
-          {view === 'track' && (
-            <motion.div
-              key="track"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <TrackOrderPage initialOrderNumber={trackOrderNumber} />
-            </motion.div>
-          )}
+            {view === 'track' && (
+              <motion.div
+                key="track"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                <Suspense fallback={<PageLoader />}>
+                  <TrackOrderPage initialOrderNumber={trackOrderNumber} />
+                </Suspense>
+              </motion.div>
+            )}
 
-          {view === 'internal' && (
-            <motion.div
-              key="internal"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <InternalDashboardPage user={user} onOpenLogin={() => setLoginOpen(true)} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </main>
+            {view === 'internal' && (
+              <motion.div
+                key="internal"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                <Suspense fallback={<PageLoader />}>
+                  <InternalDashboardPage user={user} onOpenLogin={() => setLoginOpen(true)} />
+                </Suspense>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
 
-      <CartCheckoutDrawer
-        open={cartOpen}
-        items={cart}
-        onClose={() => setCartOpen(false)}
-        onUpdateQty={updateCartQty}
-        onRemove={removeFromCart}
-        onClearCart={() => setCart([])}
-        onGoTrack={(num) => handleGoTrack(num)}
-      />
+        {cartOpen && (
+          <Suspense fallback={null}>
+            <CartCheckoutDrawer
+              open={cartOpen}
+              items={cart}
+              onClose={() => setCartOpen(false)}
+              onUpdateQty={updateCartQty}
+              onRemove={removeFromCart}
+              onClearCart={() => setCart([])}
+              onGoTrack={(num) => handleGoTrack(num)}
+            />
+          </Suspense>
+        )}
 
-      <LoginModal
-        open={loginOpen}
-        onClose={() => setLoginOpen(false)}
-        onSuccess={(loggedUser) => {
-          setUser(loggedUser);
-          setView('internal');
-        }}
-      />
+        {loginOpen && (
+          <Suspense fallback={null}>
+            <LoginModal
+              open={loginOpen}
+              onClose={() => setLoginOpen(false)}
+              onSuccess={(loggedUser) => {
+                setUser(loggedUser);
+                setView('internal');
+              }}
+            />
+          </Suspense>
+        )}
 
-      <InstallPwaModal
-        open={installOpen}
-        onClose={() => setInstallOpen(false)}
-        deferredPrompt={deferredPrompt}
-        onTriggerInstall={handleTriggerInstall}
-      />
-    </div>
+        {installOpen && (
+          <Suspense fallback={null}>
+            <InstallPwaModal
+              open={installOpen}
+              onClose={() => setInstallOpen(false)}
+              deferredPrompt={deferredPrompt}
+              onTriggerInstall={handleTriggerInstall}
+            />
+          </Suspense>
+        )}
+      </div>
+    </MotionConfig>
   );
 }
 

@@ -24,27 +24,38 @@
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+    touch-action: pan-x pan-y;
     background-color: #F4F7FA;
     color: #111318;
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4, .font-display {
-    font-family: 'Outfit', 'Sora', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
     letter-spacing: -0.025em;
   }
 
   .font-label {
-    font-family: 'Outfit', 'Sora', sans-serif;
+    font-family: 'Outfit', sans-serif;
     letter-spacing: 0.14em;
     text-transform: uppercase;
   }
 
   body {
-    overscroll-behavior-y: none;
+    overscroll-behavior: none;
+    touch-action: pan-x pan-y;
     background-color: #F4F7FA;
     color: #111318;
+    overflow-x: hidden;
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  /* Prevent iOS Safari auto-zoom when tapping inputs */
+  @media (max-width: 768px) {
+    input, textarea, select {
+      font-size: 16px !important;
+    }
   }
 }
 
@@ -53,8 +64,12 @@
   background: linear-gradient(135deg, #7C3AED 0%, #1FA2FF 100%);
 }
 
+/* Lightweight Ocean Hero with zero GPU blur cost */
 .bg-ocean-hero {
-  background: linear-gradient(155deg, #3D94B2 0%, #246F8F 48%, #133952 100%);
+  background:
+    radial-gradient(circle at 88% 12%, rgba(228, 255, 84, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 12% 92%, rgba(124, 58, 237, 0.34) 0%, transparent 48%),
+    linear-gradient(155deg, #3D94B2 0%, #246F8F 48%, #133952 100%);
 }
 
 .bg-lime-cta {
@@ -76,24 +91,9 @@
   border-color: rgba(124, 58, 237, 0.16);
 }
 
-.app-card {
-  background: #FFFFFF;
-  border: 1px solid rgba(15, 23, 42, 0.06);
-  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.04);
-}
-
-.app-card-hover {
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
-}
-.app-card-hover:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.09);
-  border-color: rgba(15, 23, 42, 0.12);
-}
-
 /* Safe area helpers for iOS & Android */
 .pt-safe {
-  padding-top: max(0.65rem, env(safe-area-inset-top, 0px));
+  padding-top: max(0.6rem, env(safe-area-inset-top, 0px));
 }
 
 .pb-safe {
@@ -101,7 +101,7 @@
 }
 
 .pb-nav-safe {
-  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(6.25rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Clean custom scrollbar */
@@ -113,13 +113,36 @@
   scrollbar-width: none;
 }
 
-/* Subtle animated shimmer */
+/* GPU-composited ultra-light CSS animations (off JS main thread) */
 @keyframes floatSlow {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-8px); }
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -7px, 0); }
+}
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes spinSlowRev {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
 }
 .animate-float-slow {
-  animation: floatSlow 4.5s ease-in-out infinite;
+  animation: floatSlow 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+.animate-spin-slow {
+  animation: spinSlow 24s linear infinite;
+  will-change: transform;
+}
+.animate-spin-slow-rev {
+  animation: spinSlowRev 32s linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow, .animate-spin-slow, .animate-spin-slow-rev {
+    animation: none !important;
+  }
 }
 
 /* Print Styles for Official ANARA Contracts, Invoices & Receipts (PDF) */

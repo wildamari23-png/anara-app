@@ -23,6 +23,8 @@ export const Anara3DCharacter: React.FC<Anara3DCharacterProps> = ({ onSelectUnit
   const rotateX = useSpring(useTransform(mouseY, [-160, 160], [12, -12]), { stiffness: 180, damping: 18 });
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Only run 3D mouse tilt on desktop mice (keeps touch scrolling on HP 60fps smooth)
+    if (e.pointerType !== 'mouse') return;
     const rect = e.currentTarget.getBoundingClientRect();
     mouseX.set(e.clientX - (rect.left + rect.width / 2));
     mouseY.set(e.clientY - (rect.top + rect.height / 2));
@@ -46,11 +48,10 @@ export const Anara3DCharacter: React.FC<Anara3DCharacterProps> = ({ onSelectUnit
       className="relative flex flex-col items-center justify-center py-4 sm:py-6 select-none"
       style={{ perspective: 1100 }}
     >
-      {/* Ambient 3D Aura Glow Backdrop */}
-      <motion.div
-        animate={{ scale: [1, 1.08, 1], opacity: [0.22, 0.34, 0.22] }}
-        transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
-        className="pointer-events-none absolute w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-aura-gradient blur-[64px]"
+      {/* Lightweight Static Radial Glow (Zero GPU Blur Lag on Mobile) */}
+      <div
+        className="pointer-events-none absolute w-64 h-64 sm:w-80 sm:h-80 rounded-full opacity-30"
+        style={{ background: 'radial-gradient(circle, rgba(124,58,237,0.5) 0%, rgba(31,162,255,0.2) 48%, transparent 72%)' }}
       />
 
       {/* Interactive Greeting Bubble */}
@@ -58,7 +59,7 @@ export const Anara3DCharacter: React.FC<Anara3DCharacterProps> = ({ onSelectUnit
         key={greetIdx}
         initial={{ opacity: 0, y: 6, scale: 0.94 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        className="relative z-20 mb-2 px-4 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-black/[0.08] shadow-[0_8px_24px_rgba(10,10,11,0.08)] text-[11px] sm:text-xs font-semibold text-[#0A0A0B] flex items-center gap-1.5"
+        className="relative z-20 mb-2 px-4 py-2 rounded-2xl bg-white border border-black/[0.08] shadow-[0_8px_24px_rgba(10,10,11,0.08)] text-[11px] sm:text-xs font-semibold text-[#0A0A0B] flex items-center gap-1.5"
       >
         <Sparkles className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
         <span>{GREETINGS[greetIdx]}</span>
@@ -71,17 +72,15 @@ export const Anara3DCharacter: React.FC<Anara3DCharacterProps> = ({ onSelectUnit
         className="relative w-72 h-72 sm:w-[360px] sm:h-[360px] flex items-center justify-center cursor-pointer"
         aria-label="Karakter 3D ANARA"
       >
-        {/* Orbiting 3D Unit Pills */}
-        <motion.button
+        {/* Orbiting 3D Unit Pills — GPU CSS Float */}
+        <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onSelectUnit?.('studio');
           }}
-          animate={{ y: [0, -10, 0] }}
-          transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
           style={{ transform: 'translateZ(48px)' }}
-          className="absolute left-0 sm:left-2 top-12 z-20 px-3 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-[#7C3AED]/25 shadow-[0_12px_28px_rgba(124,58,237,0.18)] flex items-center gap-2 hover:scale-105 transition"
+          className="absolute left-0 sm:left-2 top-12 z-20 px-3 py-2 rounded-2xl bg-white border border-[#7C3AED]/25 shadow-[0_10px_24px_rgba(124,58,237,0.16)] flex items-center gap-2 hover:scale-105 active:scale-95 transition animate-float-slow"
         >
           <span className="w-7 h-7 rounded-xl bg-[#7C3AED] text-white flex items-center justify-center shadow-inner">
             <Video className="w-3.5 h-3.5" />
@@ -90,18 +89,16 @@ export const Anara3DCharacter: React.FC<Anara3DCharacterProps> = ({ onSelectUnit
             <div className="text-[10px] font-bold text-[#0A0A0B] leading-tight">Studio</div>
             <div className="text-[9px] text-[#737373]">Video · Undangan</div>
           </div>
-        </motion.button>
+        </button>
 
-        <motion.button
+        <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onSelectUnit?.('edukasi');
           }}
-          animate={{ y: [0, 10, 0] }}
-          transition={{ duration: 4.1, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
           style={{ transform: 'translateZ(56px)' }}
-          className="absolute right-0 sm:right-1 top-20 z-20 px-3 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-[#0F9D76]/25 shadow-[0_12px_28px_rgba(15,157,118,0.18)] flex items-center gap-2 hover:scale-105 transition"
+          className="absolute right-0 sm:right-1 top-20 z-20 px-3 py-2 rounded-2xl bg-white border border-[#0F9D76]/25 shadow-[0_10px_24px_rgba(15,157,118,0.16)] flex items-center gap-2 hover:scale-105 active:scale-95 transition"
         >
           <span className="w-7 h-7 rounded-xl bg-[#0F9D76] text-white flex items-center justify-center shadow-inner">
             <GraduationCap className="w-3.5 h-3.5" />
@@ -110,18 +107,16 @@ export const Anara3DCharacter: React.FC<Anara3DCharacterProps> = ({ onSelectUnit
             <div className="text-[10px] font-bold text-[#0A0A0B] leading-tight">Edukasi</div>
             <div className="text-[9px] text-[#737373]">Skripsi · Tesis</div>
           </div>
-        </motion.button>
+        </button>
 
-        <motion.button
+        <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onSelectUnit?.('tech');
           }}
-          animate={{ y: [0, -8, 0] }}
-          transition={{ duration: 3.7, repeat: Infinity, ease: 'easeInOut', delay: 0.9 }}
           style={{ transform: 'translateZ(64px)' }}
-          className="absolute right-3 sm:right-6 bottom-12 z-20 px-3 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-[#1FA2FF]/25 shadow-[0_12px_28px_rgba(31,162,255,0.2)] flex items-center gap-2 hover:scale-105 transition"
+          className="absolute right-3 sm:right-6 bottom-12 z-20 px-3 py-2 rounded-2xl bg-white border border-[#1FA2FF]/25 shadow-[0_10px_24px_rgba(31,162,255,0.18)] flex items-center gap-2 hover:scale-105 active:scale-95 transition animate-float-slow"
         >
           <span className="w-7 h-7 rounded-xl bg-[#1FA2FF] text-white flex items-center justify-center shadow-inner">
             <Code2 className="w-3.5 h-3.5" />
@@ -130,22 +125,18 @@ export const Anara3DCharacter: React.FC<Anara3DCharacterProps> = ({ onSelectUnit
             <div className="text-[10px] font-bold text-[#0A0A0B] leading-tight">Tech</div>
             <div className="text-[9px] text-[#737373]">Web · App · Flipbook</div>
           </div>
-        </motion.button>
+        </button>
 
         {/* Main 3D Floating Sculpted Mascot SVG */}
         <motion.div
           animate={
             happyJump
-              ? { y: [0, -28, 0], scale: [1, 1.07, 1], rotate: [0, -5, 5, 0] }
-              : { y: [0, -14, 0], rotate: [0, 1.5, -1.5, 0] }
+              ? { y: [0, -24, 0], scale: [1, 1.06, 1] }
+              : { y: 0, scale: 1 }
           }
-          transition={
-            happyJump
-              ? { duration: 0.6, ease: 'easeOut' }
-              : { duration: 3.6, repeat: Infinity, ease: 'easeInOut' }
-          }
+          transition={{ duration: 0.5, ease: 'easeOut' }}
           style={{ transform: 'translateZ(26px)' }}
-          className="relative z-10 w-56 h-56 sm:w-68 sm:h-68 drop-shadow-[0_24px_32px_rgba(124,58,237,0.22)]"
+          className="relative z-10 w-52 h-52 sm:w-64 sm:h-64 animate-float-slow"
         >
           <svg viewBox="0 0 320 340" className="w-full h-full overflow-visible" fill="none">
             <defs>
