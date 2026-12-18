@@ -2,14 +2,17 @@
 
 @layer base {
   :root {
-    --anara-black: #0A0A0B;
-    --anara-ivory: #F7F7F5;
+    --anara-black: #111318;
+    --anara-ivory: #F4F7FA;
     --anara-white: #FFFFFF;
+    --anara-lime: #E4FF54;
+    --anara-lime-hover: #D6F834;
+    --anara-teal: #2D87A6;
     --anara-purple: #7C3AED;
     --anara-blue: #1FA2FF;
     --anara-gold: #C6A15B;
     --anara-emerald: #0F9D76;
-    --anara-gray: #737373;
+    --anara-gray: #64748B;
     --sat: env(safe-area-inset-top, 0px);
     --sab: env(safe-area-inset-bottom, 0px);
     --sal: env(safe-area-inset-left, 0px);
@@ -21,47 +24,76 @@
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
-    background-color: #F7F7F5;
-    color: #0A0A0B;
+    background-color: #F4F7FA;
+    color: #111318;
   }
 
   h1, h2, h3, h4, .font-display {
-    font-family: 'Sora', -apple-system, BlinkMacSystemFont, sans-serif;
-    letter-spacing: -0.02em;
+    font-family: 'Outfit', 'Sora', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.025em;
   }
 
   .font-label {
-    font-family: 'Sora', sans-serif;
-    letter-spacing: 0.16em;
+    font-family: 'Outfit', 'Sora', sans-serif;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
   }
 
   body {
     overscroll-behavior-y: none;
+    background-color: #F4F7FA;
+    color: #111318;
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
   }
 }
 
-/* Official ANARA Aura Gradient: Left-Top Purple (#7C3AED) -> Right-Bottom Blue (#1FA2FF) */
+/* Official ANARA Aura Gradient & Modern App Accent Utilities */
 .bg-aura-gradient {
   background: linear-gradient(135deg, #7C3AED 0%, #1FA2FF 100%);
 }
 
+.bg-ocean-hero {
+  background: linear-gradient(155deg, #3D94B2 0%, #246F8F 48%, #133952 100%);
+}
+
+.bg-lime-cta {
+  background-color: #E4FF54;
+  color: #111318;
+}
+.bg-lime-cta:hover {
+  background-color: #D7F836;
+}
+
 .text-aura-gradient {
-  background: linear-gradient(135deg, #7C3AED 0%, #1FA2FF 100%);
+  background: linear-gradient(135deg, #7C3AED 0%, #2563EB 52%, #0F9D76 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 .border-aura-subtle {
-  border-color: rgba(124, 58, 237, 0.18);
+  border-color: rgba(124, 58, 237, 0.16);
+}
+
+.app-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.04);
+}
+
+.app-card-hover {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.app-card-hover:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.09);
+  border-color: rgba(15, 23, 42, 0.12);
 }
 
 /* Safe area helpers for iOS & Android */
 .pt-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+  padding-top: max(0.65rem, env(safe-area-inset-top, 0px));
 }
 
 .pb-safe {
@@ -69,7 +101,7 @@
 }
 
 .pb-nav-safe {
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Clean custom scrollbar */
@@ -79,6 +111,15 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Subtle animated shimmer */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-8px); }
+}
+.animate-float-slow {
+  animation: floatSlow 4.5s ease-in-out infinite;
 }
 
 /* Print Styles for Official ANARA Contracts, Invoices & Receipts (PDF) */

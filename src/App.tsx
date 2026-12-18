@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AppView, Navbar } from './components/Navbar';
+import { WelcomeSplash } from './components/WelcomeSplash';
 import { CatalogPage } from './pages/CatalogPage';
 import { TrackOrderPage } from './pages/TrackOrderPage';
 import { InternalDashboardPage } from './pages/InternalDashboardPage';
@@ -12,6 +13,16 @@ import { api, getAuthToken, setAuthToken } from './lib/api';
 import { FALLBACK_PACKAGES, FALLBACK_PUBLIC_INFO } from './lib/fallbackStore';
 
 export function App() {
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('track')) return false;
+      return !sessionStorage.getItem('anara_intro_seen_v5');
+    } catch {
+      return true;
+    }
+  });
+
   const [view, setView] = useState<AppView>('catalog');
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [publicInfo, setPublicInfo] = useState<PublicInfo | null>(null);
@@ -27,12 +38,22 @@ export function App() {
   const [installOpen, setInstallOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
+  const handleFinishSplash = useCallback(() => {
+    setShowSplash(false);
+    try {
+      sessionStorage.setItem('anara_intro_seen_v5', '1');
+    } catch {
+      // ignore storage restrictions
+    }
+  }, []);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const trackParam = params.get('track');
     if (trackParam) {
       setTrackOrderNumber(trackParam.trim());
       setView('track');
+      setShowSplash(false);
       window.history.replaceState({}, '', window.location.pathname);
     }
     const handler = (e: Event) => {
@@ -112,7 +133,10 @@ export function App() {
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
 
   return (
-    <div className="min-h-[100dvh] bg-[#F7F7F5] text-[#0A0A0B] flex flex-col">
+    <div className="min-h-[100dvh] bg-[#F4F7FA] text-[#111318] flex flex-col">
+      {/* Animated Web Entry Splash Overlay */}
+      <WelcomeSplash visible={showSplash} onFinish={handleFinishSplash} />
+
       <Navbar
         view={view}
         setView={(v) => {
@@ -125,6 +149,7 @@ export function App() {
         onOpenLogin={() => setLoginOpen(true)}
         onLogout={handleLogout}
         onOpenInstall={() => setInstallOpen(true)}
+        onReplayIntro={() => setShowSplash(true)}
       />
 
       <main className="flex-1">
@@ -132,10 +157,10 @@ export function App() {
           {view === 'catalog' && (
             <motion.div
               key="catalog"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.22 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             >
               <CatalogPage
                 packages={packages}
@@ -153,10 +178,10 @@ export function App() {
           {view === 'track' && (
             <motion.div
               key="track"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.22 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             >
               <TrackOrderPage initialOrderNumber={trackOrderNumber} />
             </motion.div>
@@ -165,10 +190,10 @@ export function App() {
           {view === 'internal' && (
             <motion.div
               key="internal"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.22 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             >
               <InternalDashboardPage user={user} onOpenLogin={() => setLoginOpen(true)} />
             </motion.div>

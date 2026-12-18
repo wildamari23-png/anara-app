@@ -390,44 +390,54 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ initialOrderNumb
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 pb-nav-safe md:pb-16 space-y-6">
-      {/* Search Header */}
+      {/* Search Header — Ocean Teal Modern App Banner */}
       <motion.div
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-3xl p-6 sm:p-8 border border-black/[0.06] shadow-xs"
+        className="relative overflow-hidden bg-ocean-hero text-white rounded-[32px] p-6 sm:p-8 shadow-[0_20px_50px_rgba(19,57,82,0.2)]"
       >
-        <span className="text-[11px] font-label text-[#C6A15B] font-semibold">
-          NEGOSIASI HARGA · PERSETUJUAN DIGITAL · PEMBAYARAN OTOMATIS
-        </span>
-        <h1 className="text-2xl sm:text-3xl font-display font-bold text-[#0A0A0B] mt-1 mb-4">
-          Lacak & Negosiasi Pesanan ANARA
-        </h1>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            loadOrder(query);
+        <div
+          className="pointer-events-none absolute inset-0 opacity-15"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(255,255,255,0.75) 1px, transparent 1px)',
+            backgroundSize: '18px 18px',
           }}
-          className="flex flex-col sm:flex-row gap-2.5"
-        >
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#737373] absolute left-4 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Masukkan nomor pesanan Anda (format: ANR-YYYY-XXX)"
-              className="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-[#F7F7F5] border border-black/10 text-sm font-medium focus:bg-white focus:border-[#7C3AED] focus:outline-none transition"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="px-6 py-3.5 rounded-2xl bg-[#0A0A0B] text-white text-sm font-semibold hover:bg-zinc-800 active:scale-[0.98] transition"
+        />
+        <div className="relative z-10">
+          <span className="inline-block px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-[#E4FF54] text-[10px] font-label font-extrabold">
+            NEGOSIASI HARGA · KONTRAK DIGITAL · AUTO GDRIVE
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-display font-black uppercase text-white mt-2 mb-4 tracking-tight">
+            Lacak &amp; Negosiasi Pesanan ANARA
+          </h1>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              loadOrder(query);
+            }}
+            className="flex flex-col sm:flex-row gap-2.5"
           >
-            {loading ? 'Mencari...' : 'Buka Pesanan'}
-          </button>
-        </form>
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-[#64748B] absolute left-4 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Masukkan nomor pesanan Anda (format: ANR-YYYY-XXX)"
+                className="w-full pl-11 pr-4 py-3.5 rounded-full bg-white text-[#111318] border-0 text-sm font-semibold shadow-sm focus:outline-none focus:ring-2 focus:ring-[#E4FF54] transition"
+              />
+            </div>
+            <motion.button
+              whileTap={{ scale: 0.96 }}
+              type="submit"
+              disabled={loading}
+              className="px-7 py-3.5 rounded-full bg-[#E4FF54] hover:bg-[#D7F836] text-[#111318] font-display font-extrabold text-sm uppercase tracking-wide shadow-md transition"
+            >
+              {loading ? 'Mencari...' : 'Buka Pesanan'}
+            </motion.button>
+          </form>
+        </div>
       </motion.div>
 
       {error && (

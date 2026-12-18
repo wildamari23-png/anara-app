@@ -36,6 +36,10 @@ import {
   Copy,
   ExternalLink,
   RefreshCw,
+  BadgeCheck,
+  Clock,
+  ArrowRight,
+  Package,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { downloadContractPdf } from '../lib/contractPdf';
@@ -230,24 +234,49 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
 
   if (!user) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 pb-nav-safe text-center">
-        <div className="bg-white rounded-3xl p-8 border border-black/[0.06] shadow-xs space-y-5">
-          <img src="./logo/ikon-a-gradien.svg" alt="ANARA" className="w-16 h-16 mx-auto" />
-          <div>
-            <span className="text-[10px] font-label text-[#C6A15B]">AREA INTERNAL ANARA</span>
-            <h1 className="text-2xl font-display font-bold text-[#0A0A0B] mt-1">Masuk Dasbor Pengelola</h1>
-            <p className="text-xs sm:text-sm text-[#737373] mt-2 leading-relaxed">
-              Kelola papan order SOP, generator 7 templat kontrak, keuangan bagi hasil otomatis, settlement tanggal 5,
-              automasi WhatsApp, dan jejak audit sesuai peran Anda.
-            </p>
+      <div className="max-w-lg mx-auto px-4 py-12 sm:py-16 pb-nav-safe">
+        <motion.div
+          initial={{ opacity: 0, y: 18, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          className="relative overflow-hidden bg-ocean-hero text-white rounded-[32px] p-7 sm:p-9 shadow-[0_22px_55px_rgba(19,57,82,0.22)] text-center space-y-6"
+        >
+          <div
+            className="pointer-events-none absolute inset-0 opacity-15"
+            style={{
+              backgroundImage: 'radial-gradient(rgba(255,255,255,0.75) 1px, transparent 1px)',
+              backgroundSize: '18px 18px',
+            }}
+          />
+          <div className="relative z-10 space-y-5">
+            <motion.div
+              animate={{ y: [0, -5, 0] }}
+              transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+              className="w-20 h-20 rounded-[26px] bg-white shadow-xl flex items-center justify-center mx-auto"
+            >
+              <img src="./logo/ikon-a-gradien.svg" alt="ANARA" className="w-11 h-11" />
+            </motion.div>
+            <div className="space-y-2">
+              <span className="inline-block px-3 py-1 rounded-full bg-white/15 text-[#E4FF54] text-[10px] font-label font-extrabold">
+                AREA PENGELOLA INTERNAL ANARA
+              </span>
+              <h1 className="text-2xl sm:text-3xl font-display font-black uppercase tracking-tight">
+                Masuk Dasbor Internal
+              </h1>
+              <p className="text-xs sm:text-sm text-white/80 leading-relaxed max-w-sm mx-auto">
+                Kelola papan order, negosiasi klien, link Google Drive otomatis, katalog layanan, kontrak digital, dan
+                laporan keuangan sesuai peran Anda.
+              </p>
+            </div>
+            <motion.button
+              whileTap={{ scale: 0.96 }}
+              onClick={onOpenLogin}
+              className="w-full py-4 px-6 rounded-full bg-[#E4FF54] hover:bg-[#D7F836] text-[#111318] font-display font-extrabold text-sm uppercase tracking-wide shadow-lg shadow-black/20 flex items-center justify-center gap-2 transition"
+            >
+              <span>Masuk dengan Akun Pengelola</span>
+              <ArrowRight className="w-4 h-4" />
+            </motion.button>
           </div>
-          <button
-            onClick={onOpenLogin}
-            className="w-full py-3.5 rounded-2xl bg-aura-gradient text-white font-semibold text-sm shadow-lg shadow-[#7C3AED]/20 active:scale-[0.98] transition"
-          >
-            Masuk dengan Peran Internal
-          </button>
-        </div>
+        </motion.div>
       </div>
     );
   }
@@ -304,114 +333,315 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
   const simPartner40 = simProfit - simOwner60;
   const simEmergency = Math.round(simCash * 0.2);
 
+  const totalOrdersCount = orders.length;
+  const inProgressOrdersCount = orders.filter(
+    (o) => !['selesai', 'dibatalkan'].includes(o.status)
+  ).length;
+  const completedOrdersCount = orders.filter((o) => o.status === 'selesai').length;
+  const roleLabel =
+    user.role === 'owner'
+      ? 'PEMILIK'
+      : user.role === 'partner'
+      ? 'MANAGER KEUANGAN'
+      : user.role === 'worker'
+      ? 'PEKERJA LEPAS'
+      : 'ADMIN MEDSOS';
+  const userInitials = user.name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s) => s[0])
+    .join('')
+    .toUpperCase();
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-nav-safe md:pb-16 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 sm:py-7 pb-nav-safe md:pb-16">
       {/* Toast Notification */}
       {toast && (
         <motion.div
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`fixed top-20 right-4 left-4 sm:left-auto sm:max-w-md z-50 p-4 rounded-2xl shadow-xl border text-xs sm:text-sm font-medium ${
+          initial={{ opacity: 0, y: -14, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          className={`fixed top-20 right-4 left-4 sm:left-auto sm:max-w-md z-50 px-5 py-3.5 rounded-full shadow-2xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 ${
             toast.type === 'ok'
-              ? 'bg-[#0A0A0B] text-white border-[#0F9D76]'
+              ? 'bg-[#111318] text-white border-[#E4FF54]/40'
               : 'bg-rose-600 text-white border-rose-400'
           }`}
         >
-          {toast.text}
+          <span
+            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+              toast.type === 'ok' ? 'bg-[#E4FF54]' : 'bg-white'
+            }`}
+          />
+          <span>{toast.text}</span>
         </motion.div>
       )}
 
-      {/* Role Banner & Module Navigation */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-black/[0.06] shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-label text-[#C6A15B] font-bold">DASBOR INTERNAL ANARA</span>
-              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-aura-gradient text-white">
-                {user.role === 'owner'
-                  ? 'PEMILIK'
-                  : user.role === 'partner'
-                  ? 'MANAGER KEUANGAN'
-                  : user.role === 'worker'
-                  ? 'PEKERJA LEPAS'
-                  : 'ADMIN MEDSOS'}
-              </span>
+      {/* Responsive Desktop Sidebar + Main Content Layout */}
+      <div className="flex flex-col lg:flex-row gap-6 items-start">
+        {/* DESKTOP LEFT SIDEBAR (Profile Card + Pill Navigation) */}
+        <aside className="hidden lg:flex lg:flex-col w-72 shrink-0 gap-4 sticky top-20 self-start">
+          {/* Profile Card — Inspired by Reference Profile Screen */}
+          <div className="bg-white rounded-[28px] p-5 border border-slate-200/75 shadow-[0_6px_26px_rgba(15,23,42,0.04)] text-center space-y-3.5">
+            <div className="relative w-16 h-16 mx-auto">
+              <div className="w-16 h-16 rounded-full bg-ocean-hero text-white font-display font-black text-xl flex items-center justify-center shadow-md">
+                {userInitials}
+              </div>
+              <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white" />
             </div>
-            <h1 className="text-xl sm:text-2xl font-display font-bold text-[#0A0A0B] mt-1">{user.name}</h1>
-            <p className="text-xs text-[#737373]">{user.title}</p>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
-            {isExecutive && (
-              <>
+            <div>
+              <h2 className="text-base font-display font-black uppercase text-[#111318] leading-tight">
+                {user.name}
+              </h2>
+              <div className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F4F7FA] text-[10px] font-extrabold text-[#111318]">
+                <span>{roleLabel}</span>
+                <BadgeCheck className="w-3.5 h-3.5 text-[#0F9D76]" />
+              </div>
+              <p className="text-[11px] text-[#64748B] mt-1">{user.title}</p>
+            </div>
+
+            {/* 3 Mini Pastel Stat Pills (Matches Mockup!) */}
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <div className="rounded-2xl bg-emerald-50 border border-emerald-100 py-2.5 px-1.5">
+                <div className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto mb-1">
+                  <Package className="w-3.5 h-3.5" />
+                </div>
+                <div className="text-xs font-display font-black text-[#111318]">{totalOrdersCount}</div>
+                <div className="text-[9px] font-bold text-emerald-700">Order</div>
+              </div>
+              <div className="rounded-2xl bg-amber-50 border border-amber-100 py-2.5 px-1.5">
+                <div className="w-7 h-7 rounded-full bg-amber-500 text-white flex items-center justify-center mx-auto mb-1">
+                  <Clock className="w-3.5 h-3.5" />
+                </div>
+                <div className="text-xs font-display font-black text-[#111318]">{inProgressOrdersCount}</div>
+                <div className="text-[9px] font-bold text-amber-700">Proses</div>
+              </div>
+              <div className="rounded-2xl bg-orange-50 border border-orange-100 py-2.5 px-1.5">
+                <div className="w-7 h-7 rounded-full bg-orange-500 text-white flex items-center justify-center mx-auto mb-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                </div>
+                <div className="text-xs font-display font-black text-[#111318]">{completedOrdersCount}</div>
+                <div className="text-[9px] font-bold text-orange-700">Selesai</div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              {isExecutive && (
                 <button
                   onClick={handleEnablePush}
                   disabled={pushLoading}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition active:scale-95 ${
+                  className={`flex-1 py-2 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1 transition active:scale-95 ${
                     pushStatus.myDevices > 0
-                      ? 'bg-[#0F9D76]/12 text-[#0F9D76] border border-[#0F9D76]/30'
-                      : 'bg-aura-gradient text-white shadow-sm'
+                      ? 'bg-emerald-50 text-[#0F9D76] border border-emerald-200'
+                      : 'bg-[#E4FF54] text-[#111318]'
                   }`}
                 >
                   {pushStatus.myDevices > 0 ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-                  <span>
-                    {pushLoading
-                      ? 'Memproses...'
-                      : pushStatus.myDevices > 0
-                      ? `Notif HP Aktif (${pushStatus.subscriptionsCount})`
-                      : 'Aktifkan Notif HP'}
-                  </span>
+                  <span>{pushStatus.myDevices > 0 ? `Notif (${pushStatus.subscriptionsCount})` : 'Notif HP'}</span>
                 </button>
-                {pushStatus.subscriptionsCount > 0 && (
+              )}
+              <button
+                onClick={onOpenLogin}
+                className="flex-1 py-2 px-2.5 rounded-full bg-[#F4F7FA] hover:bg-slate-200/70 text-[11px] font-bold text-[#111318] transition"
+              >
+                Ganti Akun
+              </button>
+            </div>
+          </div>
+
+          {/* Vertical Navigation Rail */}
+          <nav className="bg-white rounded-[28px] p-3 border border-slate-200/75 shadow-[0_6px_26px_rgba(15,23,42,0.04)] space-y-1">
+            {tabs
+              .filter((t) => t.show)
+              .map((t) => {
+                const active = tab === t.id;
+                return (
                   <button
-                    onClick={handleTestPush}
-                    disabled={pushLoading}
-                    className="px-3 py-2 rounded-full bg-[#0A0A0B] text-white text-xs font-semibold hover:bg-zinc-800 transition"
+                    key={t.id}
+                    onClick={() => setTab(t.id)}
+                    className={`relative w-full px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 transition ${
+                      active ? 'text-white' : 'text-[#64748B] hover:text-[#111318] hover:bg-[#F4F7FA]'
+                    }`}
                   >
-                    Tes Notif
+                    {active && (
+                      <motion.span
+                        layoutId="desktop-sidebar-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-2xl bg-[#111318] shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-2.5">
+                      <span className={active ? 'text-[#E4FF54]' : ''}>{t.icon}</span>
+                      <span>{t.label}</span>
+                    </span>
+                    {t.id === 'kanban' && totalOrdersCount > 0 && (
+                      <span
+                        className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-black ${
+                          active ? 'bg-[#E4FF54] text-[#111318]' : 'bg-[#F4F7FA] text-[#111318]'
+                        }`}
+                      >
+                        {totalOrdersCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </nav>
+        </aside>
+
+        {/* MAIN WORKSPACE COLUMN */}
+        <div className="flex-1 min-w-0 w-full space-y-5">
+          {/* MOBILE / TABLET PROFILE & STAT HEADER (Exact Reference Profile Screen Vibe!) */}
+          <div className="lg:hidden bg-white rounded-[28px] p-5 border border-slate-200/75 shadow-[0_6px_24px_rgba(15,23,42,0.04)] space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="relative shrink-0">
+                  <div className="w-12 h-12 rounded-full bg-ocean-hero text-white font-display font-black text-base flex items-center justify-center shadow-sm">
+                    {userInitials}
+                  </div>
+                  <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h1 className="text-base sm:text-lg font-display font-black uppercase text-[#111318] truncate">
+                      {user.name}
+                    </h1>
+                    <BadgeCheck className="w-4 h-4 text-[#0F9D76] shrink-0" />
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#E4FF54] text-[#111318]">
+                      {roleLabel}
+                    </span>
+                    <span className="text-[11px] text-[#64748B] truncate">{user.title}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isExecutive && (
+                  <button
+                    onClick={handleEnablePush}
+                    disabled={pushLoading}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center transition active:scale-95 ${
+                      pushStatus.myDevices > 0
+                        ? 'bg-emerald-50 text-[#0F9D76] border border-emerald-200'
+                        : 'bg-[#111318] text-[#E4FF54]'
+                    }`}
+                    title="Aktifkan Notif HP"
+                  >
+                    {pushStatus.myDevices > 0 ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
                   </button>
                 )}
-              </>
-            )}
-            <button
-              onClick={onOpenLogin}
-              className="px-4 py-2 rounded-full bg-[#F7F7F5] hover:bg-zinc-200 border border-black/[0.08] text-xs font-semibold text-[#0A0A0B] transition"
-            >
-              Ganti Akun
-            </button>
-          </div>
-        </div>
-
-        {/* Scrollable Sub-Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-          {tabs
-            .filter((t) => t.show)
-            .map((t) => {
-              const active = tab === t.id;
-              return (
                 <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`relative px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-2 transition ${
-                    active ? 'text-white' : 'text-[#737373] hover:text-[#0A0A0B] bg-[#F7F7F5]'
-                  }`}
+                  onClick={onOpenLogin}
+                  className="px-3 py-2 rounded-full bg-[#F4F7FA] border border-slate-200 text-[11px] font-bold text-[#111318] active:scale-95 transition"
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="internal-subtab-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-2xl bg-[#0A0A0B]"
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center gap-2">
-                    {t.icon}
-                    {t.label}
-                  </span>
+                  Ganti
                 </button>
-              );
-            })}
-        </div>
-      </div>
+              </div>
+            </div>
+
+            {/* 3 Vibrant Pastel Stat Tiles (Matches Mockup!) */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setTab('kanban')}
+                className="rounded-2xl bg-emerald-50 border border-emerald-100 p-3 text-center active:scale-95 transition"
+              >
+                <div className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto mb-1.5 shadow-xs">
+                  <Package className="w-4 h-4" />
+                </div>
+                <div className="text-[10px] font-bold text-emerald-700">Total Order</div>
+                <div className="text-base font-display font-black text-[#111318]">{totalOrdersCount}</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('kanban')}
+                className="rounded-2xl bg-amber-50 border border-amber-100 p-3 text-center active:scale-95 transition"
+              >
+                <div className="w-8 h-8 rounded-full bg-amber-500 text-white flex items-center justify-center mx-auto mb-1.5 shadow-xs">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div className="text-[10px] font-bold text-amber-700">Berjalan</div>
+                <div className="text-base font-display font-black text-[#111318]">{inProgressOrdersCount}</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('kanban')}
+                className="rounded-2xl bg-orange-50 border border-orange-100 p-3 text-center active:scale-95 transition"
+              >
+                <div className="w-8 h-8 rounded-full bg-orange-500 text-white flex items-center justify-center mx-auto mb-1.5 shadow-xs">
+                  <CheckCircle2 className="w-4 h-4" />
+                </div>
+                <div className="text-[10px] font-bold text-orange-700">Selesai</div>
+                <div className="text-base font-display font-black text-[#111318]">{completedOrdersCount}</div>
+              </button>
+            </div>
+
+            {/* Mobile Horizontal Pill Module Switcher */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+              {tabs
+                .filter((t) => t.show)
+                .map((t) => {
+                  const active = tab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => setTab(t.id)}
+                      className={`relative px-4 py-2.5 rounded-full text-xs font-bold whitespace-nowrap flex items-center gap-1.5 transition ${
+                        active ? 'text-white' : 'text-[#64748B] bg-[#F4F7FA]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="internal-subtab-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-full bg-[#111318]"
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center gap-1.5">
+                        <span className={active ? 'text-[#E4FF54]' : ''}>{t.icon}</span>
+                        {t.label}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+
+          {/* DESKTOP TOP WORKSPACE BAR */}
+          <div className="hidden lg:flex items-center justify-between gap-4 bg-white rounded-[26px] px-6 py-4 border border-slate-200/75 shadow-xs">
+            <div>
+              <span className="text-[10px] font-label text-[#64748B] font-extrabold">
+                WORKSPACE INTERNAL · {roleLabel}
+              </span>
+              <h1 className="text-xl font-display font-black uppercase text-[#111318]">
+                {tabs.find((t) => t.id === tab)?.label || 'Ringkasan'}
+              </h1>
+            </div>
+            <div className="flex items-center gap-2">
+              {canManageOrders && (
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
+                  type="button"
+                  onClick={() => setManualOrderOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#E4FF54] hover:bg-[#D7F836] text-[#111318] text-xs font-display font-extrabold uppercase shadow-xs transition"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>Tambah Order Manual</span>
+                </motion.button>
+              )}
+              {isExecutive && pushStatus.subscriptionsCount > 0 && (
+                <button
+                  onClick={handleTestPush}
+                  disabled={pushLoading}
+                  className="px-4 py-2.5 rounded-full bg-[#111318] text-white text-xs font-bold hover:bg-zinc-800 transition"
+                >
+                  Tes Notif HP
+                </button>
+              )}
+            </div>
+          </div>
 
       {/* ============================================================
           TAB 1: RINGKASAN & TARGET 2027
@@ -468,53 +698,65 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
               </div>
             </div>
           )}
-          {/* KPI Cards */}
+          {/* KPI Cards — Modern Pastel & High-Contrast App Cards */}
           {summary.finance ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white rounded-3xl p-5 border border-black/[0.06] space-y-1">
-                <span className="text-[10px] font-label text-[#737373]">PENDAPATAN TERCATAT</span>
-                <div className="text-2xl font-display font-bold text-[#0A0A0B]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <motion.div
+                whileHover={{ y: -3 }}
+                className="bg-emerald-50/80 rounded-[26px] p-5 border border-emerald-200/70 space-y-1.5 shadow-xs"
+              >
+                <span className="text-[10px] font-label text-emerald-700 font-extrabold">PENDAPATAN TERCATAT</span>
+                <div className="text-2xl font-display font-black text-[#111318]">
                   {formatIDR(summary.finance.monthlyRevenue)}
                 </div>
-                <div className="text-[11px] text-[#0F9D76] font-medium">
+                <div className="text-[11px] text-[#0F9D76] font-bold">
                   Fase {summary.finance.activePhase} · {PHASE_CONFIG[summary.finance.activePhase].ratios}
                 </div>
-              </div>
+              </motion.div>
 
-              <div className="bg-white rounded-3xl p-5 border border-black/[0.06] space-y-1">
-                <span className="text-[10px] font-label text-[#737373]">SALDO KAS USAHA</span>
-                <div className="text-2xl font-display font-bold text-[#0A0A0B]">
+              <motion.div
+                whileHover={{ y: -3 }}
+                className="bg-amber-50/80 rounded-[26px] p-5 border border-amber-200/70 space-y-1.5 shadow-xs"
+              >
+                <span className="text-[10px] font-label text-amber-700 font-extrabold">SALDO KAS USAHA</span>
+                <div className="text-2xl font-display font-black text-[#111318]">
                   {formatIDR(summary.finance.cashBalance)}
                 </div>
-                <div className="text-[11px] text-[#737373]">
+                <div className="text-[11px] text-[#64748B]">
                   Ambang Tools Rp2jt:{' '}
-                  <strong className={summary.finance.toolsThresholdMet ? 'text-[#0F9D76]' : 'text-[#C6A15B]'}>
+                  <strong className={summary.finance.toolsThresholdMet ? 'text-[#0F9D76]' : 'text-amber-700'}>
                     {summary.finance.toolsThresholdMet ? 'Terpenuhi ✓' : 'Belum'}
                   </strong>
                 </div>
-              </div>
+              </motion.div>
 
-              <div className="bg-white rounded-3xl p-5 border border-black/[0.06] space-y-2">
-                <span className="text-[10px] font-label text-[#737373]">DANA DARURAT TERKUNCI (20%)</span>
-                <div className="text-2xl font-display font-bold text-[#7C3AED]">
+              <motion.div
+                whileHover={{ y: -3 }}
+                className="bg-white rounded-[26px] p-5 border border-slate-200/80 space-y-2 shadow-xs"
+              >
+                <span className="text-[10px] font-label text-[#7C3AED] font-extrabold">DANA DARURAT (20%)</span>
+                <div className="text-2xl font-display font-black text-[#111318]">
                   {formatIDR(summary.finance.emergencyFund)}
                 </div>
-                <div className="w-full h-1.5 bg-[#F7F7F5] rounded-full overflow-hidden">
+                <div className="w-full h-2 bg-[#F4F7FA] rounded-full overflow-hidden">
                   <div
                     className="h-full bg-aura-gradient rounded-full"
                     style={{ width: `${Math.min(100, (summary.finance.emergencyFund / 5000000) * 100)}%` }}
                   />
                 </div>
-                <div className="text-[10px] text-[#737373]">Target kunci maks. Rp5.000.000</div>
-              </div>
+                <div className="text-[10px] text-[#64748B]">Target kunci maks. Rp5.000.000</div>
+              </motion.div>
 
-              <div className="bg-[#0A0A0B] text-white rounded-3xl p-5 space-y-1">
-                <span className="text-[10px] font-label text-[#C6A15B]">SETTLEMENT BERIKUTNYA</span>
-                <div className="text-2xl font-display font-bold">{summary.finance.nextSettlementDate}</div>
-                <div className="text-[11px] text-zinc-400">
+              <motion.div
+                whileHover={{ y: -3 }}
+                className="bg-[#111318] text-white rounded-[26px] p-5 space-y-1.5 shadow-md"
+              >
+                <span className="text-[10px] font-label text-[#E4FF54] font-extrabold">SETTLEMENT BERIKUTNYA</span>
+                <div className="text-2xl font-display font-black">{summary.finance.nextSettlementDate}</div>
+                <div className="text-[11px] text-slate-400">
                   Honor Peran Mitra: <strong className="text-white">{formatIDR(summary.finance.partnerHonorRole)}</strong>/bln
                 </div>
-              </div>
+              </motion.div>
             </div>
           ) : (
             <div className="p-5 rounded-3xl bg-white border border-black/[0.06] flex items-center gap-3 text-xs text-[#737373]">
@@ -2498,6 +2740,8 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({ us
           )}
         </motion.div>
       )}
+        </div>
+      </div>
 
       <ContractDocumentModal contract={previewContract} onClose={() => setPreviewContract(null)} />
       <InvoiceDocumentModal invoice={previewInvoice} onClose={() => setPreviewInvoice(null)} />

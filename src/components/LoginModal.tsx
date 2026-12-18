@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ShieldCheck, Lock, User, Eye, EyeOff } from 'lucide-react';
+import { X, ShieldCheck, Lock, User, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { AuthUser } from '../lib/types';
 import { api, setAuthToken } from '../lib/api';
 
@@ -43,58 +43,65 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-[#111318]/65 backdrop-blur-sm"
           />
           <motion.div
-            initial={{ opacity: 0, y: 50, scale: 0.96 }}
+            initial={{ opacity: 0, y: 60, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 50, scale: 0.96 }}
+            exit={{ opacity: 0, y: 60, scale: 0.96 }}
             transition={{ type: 'spring', damping: 28, stiffness: 330 }}
-            className="relative z-10 w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 sm:p-7 pb-safe shadow-2xl border border-black/[0.08]"
+            className="relative z-10 w-full sm:max-w-md bg-white rounded-t-[32px] sm:rounded-[32px] p-6 sm:p-7 pb-safe shadow-2xl border border-slate-200/80"
           >
+            {/* Mobile Drag Handle */}
+            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-5 sm:hidden" />
+
             <div className="flex items-start justify-between gap-3 mb-6">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <img src="./logo/ikon-a-gradien.svg" alt="ANARA" className="w-7 h-7" />
-                  <span className="text-[10px] font-label text-[#C6A15B] font-bold flex items-center gap-1">
-                    <ShieldCheck className="w-3.5 h-3.5" /> AUTENTIKASI INTERNAL
+                  <div className="w-9 h-9 rounded-2xl bg-[#111318] flex items-center justify-center shadow-sm">
+                    <img src="./logo/ikon-a-gradien.svg" alt="ANARA" className="w-5 h-5" />
+                  </div>
+                  <span className="text-[10px] font-label text-[#111318] bg-[#E4FF54] px-2.5 py-1 rounded-full font-extrabold inline-flex items-center gap-1">
+                    <ShieldCheck className="w-3 h-3" /> AKSES INTERNAL
                   </span>
                 </div>
-                <h3 className="text-xl font-display font-bold text-[#0A0A0B]">Masuk Dasbor ANARA</h3>
-                <p className="text-xs text-[#737373]">
+                <h3 className="text-2xl font-display font-black text-[#111318] uppercase tracking-tight">
+                  Masuk Dasbor ANARA
+                </h3>
+                <p className="text-xs text-[#64748B]">
                   Gunakan username atau email resmi pengelola dan kata sandi akun Anda.
                 </p>
               </div>
               <button
                 onClick={onClose}
-                className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200 transition"
+                className="w-9 h-9 rounded-full bg-[#F4F7FA] hover:bg-slate-200 flex items-center justify-center transition"
                 aria-label="Tutup"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4 text-[#111318]" />
               </button>
             </div>
 
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#0A0A0B] mb-1.5">Username atau Email</label>
+                <label className="block text-xs font-bold text-[#111318] mb-1.5">Username atau Email</label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-[#737373] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <User className="w-4 h-4 text-[#64748B] absolute left-4 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     required
                     autoComplete="username"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="Masukkan username atau email"
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#F7F7F5] border border-black/10 text-sm focus:bg-white focus:border-[#7C3AED] focus:outline-none transition"
+                    placeholder="Contoh: wilda atau owner@anara.id"
+                    className="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-[#F4F7FA] border border-slate-200 text-sm font-medium text-[#111318] focus:bg-white focus:border-[#111318] focus:outline-none transition"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#0A0A0B] mb-1.5">Kata Sandi</label>
+                <label className="block text-xs font-bold text-[#111318] mb-1.5">Kata Sandi</label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#737373] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-[#64748B] absolute left-4 top-1/2 -translate-y-1/2" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
@@ -102,12 +109,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan kata sandi"
-                    className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#F7F7F5] border border-black/10 text-sm focus:bg-white focus:border-[#7C3AED] focus:outline-none transition"
+                    className="w-full pl-11 pr-12 py-3.5 rounded-2xl bg-[#F4F7FA] border border-slate-200 text-sm font-medium text-[#111318] focus:bg-white focus:border-[#111318] focus:outline-none transition"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#737373] hover:text-[#0A0A0B]"
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1.5 text-[#64748B] hover:text-[#111318]"
                     aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -116,21 +123,27 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
               </div>
 
               {error && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold"
+                >
                   {error}
-                </div>
+                </motion.div>
               )}
 
-              <button
+              <motion.button
+                whileTap={{ scale: 0.97 }}
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 rounded-2xl bg-aura-gradient text-white font-semibold text-sm shadow-lg shadow-[#7C3AED]/20 hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition"
+                className="w-full py-4 rounded-full bg-[#E4FF54] hover:bg-[#D7F836] text-[#111318] font-display font-extrabold text-sm uppercase tracking-wide shadow-md shadow-[#E4FF54]/30 disabled:opacity-60 flex items-center justify-center gap-2 transition"
               >
-                {loading ? 'Memverifikasi Kredensial...' : 'Masuk Secara Aman'}
-              </button>
+                <span>{loading ? 'Memverifikasi Kredensial...' : 'Masuk Secara Aman'}</span>
+                {!loading && <ArrowRight className="w-4 h-4" />}
+              </motion.button>
 
-              <p className="text-[11px] text-center text-[#737373] pt-1">
-                Sandi terenkripsi PBKDF2-SHA256 · Proteksi penguncian otomatis setelah 5x percobaan gagal.
+              <p className="text-[11px] text-center text-[#64748B] pt-1">
+                Enkripsi PBKDF2-SHA256 · Proteksi penguncian otomatis setelah 5× percobaan gagal.
               </p>
             </form>
           </motion.div>

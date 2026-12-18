@@ -67,6 +67,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successOrderNum, setSuccessOrderNum] = useState<string | null>(null);
   const [splitOrders, setSplitOrders] = useState<Array<{ order: OrderRecord; contract: { id: string; contract_number: string } }> | null>(null);
 
   // Sync default offers whenever cart items or quantities change
@@ -135,9 +136,8 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       });
 
       onClearCart();
-      onClose();
-      // Langsung masuk ke 1 tampilan pesanan terpadu (otomatis menampilkan semua paket walaupun beda PJ!)
-      onGoTrack(res.order.order_number);
+      // Tampilkan animasi celebration "ORDER BERHASIL!" seperti aplikasi modern sebelum masuk ke Lacak & Nego
+      setSuccessOrderNum(res.order.order_number);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim pengajuan pesanan & negosiasi.');
     } finally {
@@ -162,31 +162,110 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: '100%', opacity: 0.7 }}
             transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-            className="relative z-10 w-full sm:max-w-lg h-[92dvh] sm:h-full bg-white rounded-t-3xl sm:rounded-none sm:rounded-l-3xl shadow-2xl flex flex-col overflow-hidden"
+            className="relative z-10 w-full sm:max-w-lg h-[92dvh] sm:h-full bg-white rounded-t-[32px] sm:rounded-none sm:rounded-l-[32px] shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="px-6 py-4 border-b border-black/[0.07] flex items-center justify-between gap-3 bg-white shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-aura-gradient text-white flex items-center justify-center">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-white shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#111318] text-[#E4FF54] flex items-center justify-center shadow-sm">
                   <ShoppingBag className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-base font-display font-bold text-[#0A0A0B]">
-                    Keranjang & Negosiasi Harga ({totalQty})
+                  <h2 className="text-base font-display font-black uppercase text-[#111318]">
+                    Keranjang &amp; Nego ({totalQty})
                   </h2>
-                  <p className="text-[11px] text-[#737373]">
-                    Ajukan harga nego per item · Notifikasi dikirim otomatis ke email Anda
+                  <p className="text-[11px] text-[#64748B]">
+                    Ajukan harga nego per item · Notifikasi masuk ke email Anda
                   </p>
                 </div>
               </div>
-              <button onClick={onClose} className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200 transition">
-                <X className="w-4 h-4" />
+              <button
+                onClick={() => {
+                  setSuccessOrderNum(null);
+                  onClose();
+                }}
+                className="w-9 h-9 rounded-full bg-[#F4F7FA] hover:bg-slate-200 flex items-center justify-center transition"
+              >
+                <X className="w-4 h-4 text-[#111318]" />
               </button>
             </div>
 
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto p-6 pb-safe space-y-5">
-              {splitOrders ? (
+              {successOrderNum ? (
+                /* Animated ORDER SUCCESSFUL! Screen — Mirrors Reference Mockup */
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="py-12 px-2 flex flex-col items-center justify-center text-center space-y-6"
+                >
+                  <div className="relative flex items-center justify-center">
+                    <motion.div
+                      animate={{ scale: [1, 1.35, 1], opacity: [0.35, 0, 0.35] }}
+                      transition={{ duration: 2, repeat: Infinity }}
+                      className="absolute w-28 h-28 rounded-full bg-emerald-400/30"
+                    />
+                    <motion.div
+                      initial={{ scale: 0, rotate: -35 }}
+                      animate={{ scale: 1, rotate: 0 }}
+                      transition={{ type: 'spring', stiffness: 260, damping: 16 }}
+                      className="relative z-10 w-20 h-20 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-xl shadow-emerald-500/35"
+                    >
+                      <CheckCircle2 className="w-11 h-11 stroke-[2.4]" />
+                    </motion.div>
+                    <motion.span
+                      animate={{ y: [-4, 4, -4] }}
+                      transition={{ duration: 2.2, repeat: Infinity }}
+                      className="absolute -top-2 -right-3 w-3 h-3 rounded-full bg-[#E4FF54]"
+                    />
+                    <motion.span
+                      animate={{ y: [4, -4, 4] }}
+                      transition={{ duration: 2.5, repeat: Infinity }}
+                      className="absolute -bottom-1 -left-3 w-2.5 h-2.5 rounded-full bg-[#7C3AED]"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="inline-block px-3.5 py-1 rounded-full bg-[#F4F7FA] font-mono text-xs font-extrabold text-[#111318]">
+                      {successOrderNum}
+                    </span>
+                    <h3 className="text-2xl font-display font-black uppercase text-[#111318]">
+                      PESANAN BERHASIL!
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#64748B] max-w-xs mx-auto leading-relaxed">
+                      Pengajuan pesanan &amp; harga negosiasi Anda telah tercatat. Tim ANARA segera meninjau dan mengirim
+                      notifikasi ke email Anda.
+                    </p>
+                  </div>
+
+                  <div className="w-full space-y-2.5 pt-2">
+                    <motion.button
+                      whileTap={{ scale: 0.97 }}
+                      type="button"
+                      onClick={() => {
+                        const num = successOrderNum;
+                        setSuccessOrderNum(null);
+                        onClose();
+                        onGoTrack(num);
+                      }}
+                      className="w-full py-4 px-6 rounded-full bg-[#E4FF54] hover:bg-[#D7F836] text-[#111318] font-display font-extrabold text-sm uppercase tracking-wide shadow-lg shadow-[#E4FF54]/30 flex items-center justify-center gap-2 transition"
+                    >
+                      <span>Buka Status &amp; Negosiasi</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </motion.button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSuccessOrderNum(null);
+                        onClose();
+                      }}
+                      className="w-full py-3 rounded-full bg-[#F4F7FA] hover:bg-slate-200/70 text-[#64748B] font-bold text-xs transition"
+                    >
+                      Kembali ke Beranda
+                    </button>
+                  </div>
+                </motion.div>
+              ) : splitOrders ? (
                 <div className="space-y-4">
                   <div className="p-5 rounded-2xl bg-[#0F9D76]/[0.08] border border-[#0F9D76]/25 text-center space-y-2">
                     <div className="w-12 h-12 rounded-2xl bg-[#0F9D76] text-white flex items-center justify-center mx-auto shadow-lg shadow-[#0F9D76]/25">
@@ -558,18 +637,19 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                     <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">{error}</div>
                   )}
 
-                  <button
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
                     type="submit"
                     disabled={submitting}
-                    className="w-full py-3.5 px-5 rounded-2xl bg-aura-gradient text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#7C3AED]/20 hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition"
+                    className="w-full py-4 px-5 rounded-full bg-[#E4FF54] hover:bg-[#D7F836] text-[#111318] font-display font-extrabold text-sm uppercase tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-[#E4FF54]/30 disabled:opacity-60 transition"
                   >
                     <Sparkles className="w-4 h-4" />
                     <span>
                       {submitting
                         ? 'Mengirim Pengajuan Negosiasi...'
-                        : `Kirim Pesanan & Ajukan Negosiasi (${formatIDR(offerTotal)})`}
+                        : `Kirim & Ajukan Nego (${formatIDR(offerTotal)})`}
                     </span>
-                  </button>
+                  </motion.button>
                 </form>
               )}
             </div>
