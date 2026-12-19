@@ -1,13 +1,13 @@
 {
   "name": "ANARA — Beyond Value",
   "short_name": "ANARA",
-  "description": "Aplikasi pemesanan, kontrak digital, keuangan, dan automasi kerja ANARA (Studio, Edukasi, Tech).",
+  "description": "Aplikasi pemesanan, negosiasi harga, kontrak digital, dan layanan resmi ANARA (Studio, Edukasi, Tech).",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#F7F7F5",
-  "theme_color": "#0A0A0B",
+  "background_color": "#F4F7FA",
+  "theme_color": "#111318",
   "lang": "id",
   "categories": ["business", "productivity", "education"],
   "icons": [

@@ -750,7 +750,29 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    if ('caches' in window) {
+                      const keys = await caches.keys();
+                      await Promise.all(keys.map((k) => caches.delete(k)));
+                    }
+                    if ('serviceWorker' in navigator) {
+                      const regs = await navigator.serviceWorker.getRegistrations();
+                      await Promise.all(regs.map((r) => r.update()));
+                    }
+                  } catch {
+                    // ignore
+                  }
+                  window.location.reload();
+                }}
+                className="w-full py-3 px-4 rounded-full bg-[#E4FF54] text-[#111318] text-xs font-display font-extrabold flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] transition"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Segarkan &amp; Perbarui Tampilan App
+              </button>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-0.5">
                 <button
                   type="button"
                   onClick={() => {

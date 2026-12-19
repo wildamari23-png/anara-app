@@ -1,7 +1,5 @@
-const CACHE_NAME = 'anara-app-shell-v3';
+const CACHE_NAME = 'anara-app-shell-v57';
 const STATIC_ASSETS = [
-  './',
-  './manifest.webmanifest',
   './logo/wordmark-hitam.svg',
   './logo/wordmark-putih.svg',
   './logo/ikon-a-gradien.svg',
@@ -19,18 +17,31 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+      .then(() =>
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+          for (const client of clients) {
+            client.postMessage({ type: 'ANARA_SW_UPDATED', version: CACHE_NAME });
+          }
+        })
+      )
   );
-  self.clients.claim();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 // Background Web Push Notification Listener (Android Chrome & iOS 16.4+ PWA)
 self.addEventListener('push', (event) => {
   let payload = {
-    title: 'ANARA — Pesanan Baru Masuk!',
-    body: 'Ada pembaruan pesanan baru di aplikasi ANARA. Ketuk untuk membuka dasbor.',
+    title: 'ANARA — Pembaruan Baru!',
+    body: 'Ada pembaruan baru di aplikasi ANARA. Ketuk untuk membuka.',
     url: './',
     tag: 'anara-order',
   };
@@ -92,15 +103,30 @@ self.addEventListener('fetch', (event) => {
   }
   if (event.request.method !== 'GET') return;
 
+  // Always fetch fresh HTML navigation & manifest from network (no stale installed PWA UI!)
+  const isNav =
+    event.request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('/index.html') ||
+    url.pathname.endsWith('/manifest.webmanifest');
+
+  if (isNav) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' }).catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Hashed JS/CSS assets & logos: network-first with cache fallback
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
+        if (res && res.status === 200 && res.type === 'basic' && url.pathname.startsWith('/logo/')) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }
         return res;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./')))
+      .catch(() => caches.match(event.request))
   );
 });
