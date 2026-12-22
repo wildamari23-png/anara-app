@@ -43,6 +43,7 @@ import {
   Store,
   ChevronRight,
   Camera,
+  CreditCard,
   Eye,
   EyeOff,
   MessageSquare,
@@ -64,6 +65,7 @@ import {
   OrderRecord,
   OrderStatus,
   PackageItem,
+  PayoutAccount,
   SettlementRecord,
   WorkerItem,
 } from '../lib/types';
@@ -88,7 +90,9 @@ import { ExpenseManagerPanel } from '../components/ExpenseManagerPanel';
 import { OwnerControlPanel } from '../components/OwnerControlPanel';
 import { AvatarUploadModal } from '../components/AvatarUploadModal';
 import { WalletDetailModal } from '../components/WalletDetailModal';
+import { PayoutAccountModal } from '../components/PayoutAccountModal';
 import { TeamChatPanel } from '../components/TeamChatPanel';
+import { BankProviderLogo, findPaymentProvider } from '../lib/paymentProviders';
 
 type InternalTab = 'overview' | 'kanban' | 'chat' | 'invoices' | 'contracts' | 'finance' | 'automation' | 'settings';
 
@@ -130,6 +134,9 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [payoutAccount, setPayoutAccount] = useState<PayoutAccount | null>(user?.payout_account || null);
+  const [payoutLoaded, setPayoutLoaded] = useState(false);
+  const [payoutModalOpen, setPayoutModalOpen] = useState(false);
   const [hideBalance, setHideBalance] = useState<boolean>(() => {
     try {
       return localStorage.getItem('anara_hide_balance') === '1';
@@ -250,16 +257,28 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
   const refreshAll = async () => {
     if (!user) return;
     try {
-      const [sumRes, ordRes, walRes, pStatAll] = await Promise.all([
+      const [sumRes, ordRes, walRes, pStatAll, payoutRes] = await Promise.all([
         api.getDashboardSummary(),
         api.getOrders(),
         api.getMyWallet().catch(() => null),
         api.getPushStatus().catch(() => ({ subscriptionsCount: 0, myDevices: 0 })),
+        api.getMyPayoutAccount().catch(() => null),
       ]);
       setSummary(sumRes);
       setOrders(ordRes.orders);
       if (walRes) setWallet(walRes);
       setPushStatus(pStatAll);
+      let resolvedPayout: PayoutAccount | null = payoutRes?.account ?? user.payout_account ?? null;
+      if (!resolvedPayout) {
+        try {
+          const cached = localStorage.getItem(`anara_payout_account_${user.id}`);
+          if (cached) resolvedPayout = JSON.parse(cached) as PayoutAccount;
+        } catch {
+          // ignore storage errors
+        }
+      }
+      setPayoutAccount(resolvedPayout);
+      setPayoutLoaded(true);
       if (selectedOrder) {
         const fresh = ordRes.orders.find((o) => o.id === selectedOrder.id) || null;
         setSelectedOrder(fresh);
@@ -1114,6 +1133,45 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
                   </button>
                 </>
               )}
+
+              <button
+                type="button"
+                onClick={() => setPayoutModalOpen(true)}
+                className={`w-full p-3.5 rounded-2xl flex items-center justify-between gap-3 active:scale-[0.98] transition text-left ${
+                  !payoutAccount && ['owner', 'partner', 'worker', 'social_admin'].includes(user.role)
+                    ? 'bg-amber-50 border border-amber-300 hover:bg-amber-100/70'
+                    : 'bg-[#F4F7FA] hover:bg-slate-100/90'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {(() => {
+                    const prov = findPaymentProvider(payoutAccount?.provider_code);
+                    return prov ? (
+                      <BankProviderLogo provider={prov} size="sm" />
+                    ) : (
+                      <span className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                        <CreditCard className="w-5 h-5" />
+                      </span>
+                    );
+                  })()}
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-[#111318] flex items-center gap-1.5">
+                      <span>Rekening Bank / E-Wallet</span>
+                      {!payoutAccount && ['owner', 'partner', 'worker', 'social_admin'].includes(user.role) && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black uppercase animate-pulse">
+                          Wajib
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#64748B] truncate">
+                      {payoutAccount
+                        ? `${payoutAccount.provider_name} · ${payoutAccount.account_number}`
+                        : 'Isi bank/e-wallet untuk pencairan gaji, honor & bagi hasil'}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+              </button>
 
               <button
                 type="button"
@@ -3269,10 +3327,36 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
         wallet={wallet}
         loading={walletLoading}
         hideBalance={hideBalance}
+        payoutAccount={payoutAccount}
+        onEditPayoutAccount={() => setPayoutModalOpen(true)}
         onToggleHide={toggleHideBalance}
         onRefresh={refreshWallet}
         onOpenFinanceTab={isExecutive ? () => setTab('finance') : undefined}
         onClose={() => setWalletModalOpen(false)}
+      />
+      <PayoutAccountModal
+        open={
+          payoutModalOpen ||
+          Boolean(
+            ['owner', 'partner', 'worker', 'social_admin'].includes(user.role) &&
+              payoutLoaded &&
+              !payoutAccount
+          )
+        }
+        mandatory={Boolean(
+          ['owner', 'partner', 'worker', 'social_admin'].includes(user.role) &&
+            payoutLoaded &&
+            !payoutAccount
+        )}
+        user={user}
+        initialAccount={payoutAccount}
+        onSaved={(saved) => {
+          setPayoutAccount(saved);
+          setPayoutModalOpen(false);
+          onUpdateUser?.({ ...user, payout_account: saved });
+          notify('ok', `Rekening ${saved.provider_name} berhasil disimpan!`);
+        }}
+        onClose={() => setPayoutModalOpen(false)}
       />
       <ManualOrderModal
         open={manualOrderOpen}

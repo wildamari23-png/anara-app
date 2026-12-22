@@ -14,6 +14,7 @@ import {
   NotificationLog,
   OrderRecord,
   PackageItem,
+  PayoutAccount,
   PublicInfo,
   SettlementRecord,
   WorkerItem,
@@ -179,6 +180,32 @@ export const api = {
     }),
 
   getMyWallet: () => apiFetch<MyWalletData>('/api/auth/my-wallet'),
+
+  getMyPayoutAccount: () => apiFetch<{ account: PayoutAccount | null }>('/api/auth/payout-account'),
+
+  saveMyPayoutAccount: (payload: {
+    method_type: 'bank' | 'ewallet';
+    provider_code: string;
+    provider_name: string;
+    account_number: string;
+    account_holder: string;
+  }) =>
+    apiFetch<{ ok: boolean; account: PayoutAccount }>('/api/auth/payout-account', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getAllPayoutAccounts: () =>
+    apiFetch<{
+      accounts: Array<
+        PayoutAccount & {
+          user_id: string;
+          user_name?: string;
+          user_role?: string;
+          user_unit?: string;
+        }
+      >;
+    }>('/api/payout-accounts'),
 
   getChatStatus: () => apiFetch<ChatStatusSummary>('/api/chat/status'),
 

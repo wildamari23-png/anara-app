@@ -13,6 +13,16 @@ export type OrderStatus =
   | 'ditahan'
   | 'dibatalkan';
 
+export interface PayoutAccount {
+  user_id?: string;
+  method_type: 'bank' | 'ewallet';
+  provider_code: string;
+  provider_name: string;
+  account_number: string;
+  account_holder: string;
+  updated_at?: string;
+}
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -20,6 +30,7 @@ export interface AuthUser {
   title: string;
   unit: string;
   avatar_url?: string | null;
+  payout_account?: PayoutAccount | null;
 }
 
 export interface MyWalletEntry {

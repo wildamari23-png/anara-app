@@ -5,8 +5,10 @@ import {
   ArrowUpRight,
   Calendar,
   CheckCircle2,
+  CreditCard,
   Eye,
   EyeOff,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -14,14 +16,17 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { MyWalletData } from '../lib/types';
+import { MyWalletData, PayoutAccount } from '../lib/types';
 import { formatIDR } from '../lib/format';
+import { BankProviderLogo, findPaymentProvider } from '../lib/paymentProviders';
 
 interface WalletDetailModalProps {
   open: boolean;
   wallet: MyWalletData | null;
   loading: boolean;
   hideBalance: boolean;
+  payoutAccount?: PayoutAccount | null;
+  onEditPayoutAccount?: () => void;
   onToggleHide: () => void;
   onRefresh: () => void;
   onOpenFinanceTab?: () => void;
@@ -33,12 +38,15 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   wallet,
   loading,
   hideBalance,
+  payoutAccount,
+  onEditPayoutAccount,
   onToggleHide,
   onRefresh,
   onOpenFinanceTab,
   onClose,
 }) => {
   const [subTab, setSubTab] = useState<'entries' | 'payouts'>('entries');
+  const payoutProvider = findPaymentProvider(payoutAccount?.provider_code);
 
   const fmt = (n: number) => (hideBalance ? 'Rp •••••••' : formatIDR(n));
   const paidPct =
@@ -143,6 +151,51 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
             <div className="flex-1 overflow-y-auto p-5 pb-safe space-y-4">
               {wallet && (
                 <>
+                  {/* Rekening Pencairan Bank / E-Wallet Card */}
+                  {onEditPayoutAccount && (
+                    <div className="bg-white rounded-[22px] p-3.5 border border-slate-200/80 flex items-center justify-between gap-3 shadow-xs">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {payoutProvider ? (
+                          <BankProviderLogo provider={payoutProvider} size="sm" />
+                        ) : (
+                          <span className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                            <CreditCard className="w-4 h-4" />
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#64748B]">
+                            Rekening Pencairan Anda
+                          </div>
+                          {payoutAccount ? (
+                            <>
+                              <div className="text-xs font-bold text-[#111318] truncate">
+                                {payoutAccount.provider_name} · <span className="font-mono">{payoutAccount.account_number}</span>
+                              </div>
+                              <div className="text-[10px] text-[#64748B] truncate">
+                                a.n. {payoutAccount.account_holder}
+                              </div>
+                            </>
+                          ) : (
+                            <div className="text-xs font-bold text-amber-700">
+                              Belum diatur — Wajib diisi agar pencairan lancar
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onEditPayoutAccount();
+                        }}
+                        className="shrink-0 px-3 py-1.5 rounded-xl bg-[#111318] text-[#E4FF54] text-[11px] font-extrabold inline-flex items-center gap-1 hover:bg-black transition"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>{payoutAccount ? 'Ubah' : 'Isi Sekarang'}</span>
+                      </button>
+                    </div>
+                  )}
+
                   {/* 3 Pastel Summary Tiles */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-3 text-center">
