@@ -3,9 +3,9 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 
-const APP_BUILD_KEY = 'anara_app_build_v57';
+const APP_BUILD_KEY = 'anara_app_build_v59';
 
-// Disable pinch-to-zoom & double-tap zoom on iOS Safari & Android Chrome
+// Disable iOS Safari pinch-to-zoom without blocking native 1-finger compositor scrolling
 if (typeof window !== 'undefined') {
   const preventGesture = (e: Event) => {
     e.preventDefault();
@@ -13,30 +13,6 @@ if (typeof window !== 'undefined') {
   document.addEventListener('gesturestart', preventGesture, { passive: false });
   document.addEventListener('gesturechange', preventGesture, { passive: false });
   document.addEventListener('gestureend', preventGesture, { passive: false });
-
-  document.addEventListener(
-    'touchmove',
-    (e: TouchEvent) => {
-      if (e.touches.length > 1) {
-        e.preventDefault();
-      }
-    },
-    { passive: false }
-  );
-
-  let lastTouchEnd = 0;
-  document.addEventListener(
-    'touchend',
-    (e: TouchEvent) => {
-      const now = Date.now();
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (now - lastTouchEnd <= 300 && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
-        e.preventDefault();
-      }
-      lastTouchEnd = now;
-    },
-    { passive: false }
-  );
 }
 
 // Register Service Worker with aggressive auto-update so installed Android & iPhone PWAs ALWAYS get the newest UI!

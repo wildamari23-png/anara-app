@@ -124,7 +124,7 @@ export const InternalDashboardPage: React.FC<InternalDashboardPageProps> = ({
   const setTab = (next: InternalTab) => {
     setLocalTab(next);
     onChangeTab?.(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
   const [financeSubTab, setFinanceSubTab] = useState<'income' | 'expenses' | 'tools'>('income');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);

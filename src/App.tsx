@@ -171,7 +171,7 @@ export function App() {
   const handleGoTrack = useCallback((orderNumber?: string) => {
     if (orderNumber) setTrackOrderNumber(orderNumber);
     setView('track');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleLogout = useCallback(() => {
@@ -200,7 +200,7 @@ export function App() {
           view={view}
           setView={(v) => {
             setView(v);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: 'auto' });
           }}
           internalTab={internalTab}
           setInternalTab={setInternalTab}
@@ -271,7 +271,7 @@ export function App() {
                     onUpdateUser={(u) => setUser(u)}
                     onOpenCatalog={() => {
                       setView('catalog');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      window.scrollTo({ top: 0, behavior: 'auto' });
                     }}
                     onOpenLogin={() => setLoginOpen(true)}
                   />

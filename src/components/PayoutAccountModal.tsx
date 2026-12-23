@@ -189,7 +189,7 @@ export const PayoutAccountModal: React.FC<PayoutAccountModalProps> = ({
             </div>
 
             {/* Body */}
-            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
+            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4">
               {mandatory && (
                 <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/90 flex items-start gap-2.5 text-xs text-amber-900">
                   <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />

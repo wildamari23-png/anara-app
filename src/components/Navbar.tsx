@@ -80,13 +80,13 @@ export const Navbar: React.FC<NavbarProps> = ({
     setInternalTab(tab);
     setView('internal');
     setAdminMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const openPublicCatalog = () => {
     setView('catalog');
     setAdminMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const desktopNavItems: Array<{ id: AppView; label: string; icon: React.ReactNode }> = user
@@ -255,7 +255,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={() => {
               setView(user ? 'internal' : 'catalog');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              window.scrollTo({ top: 0, behavior: 'auto' });
             }}
             className="flex items-center gap-2.5 group focus:outline-none py-1"
             aria-label="Beranda ANARA"
@@ -484,7 +484,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={() => {
                 setView('catalog');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                window.scrollTo({ top: 0, behavior: 'auto' });
               }}
               className="relative flex-1 flex flex-col items-center justify-center py-1.5 min-h-[48px] rounded-full transition"
               aria-label="Beranda"
@@ -620,7 +620,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 340 }}
-              className="relative z-10 w-full max-w-md bg-[#F4F7FA] rounded-t-[32px] p-5 pb-safe shadow-2xl space-y-4 max-h-[85dvh] overflow-y-auto"
+              className="relative z-10 w-full max-w-md bg-[#F4F7FA] rounded-t-[32px] p-5 pb-safe shadow-2xl space-y-4 max-h-[85dvh] overflow-y-auto overscroll-contain"
             >
               <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto" />
               <div className="flex items-center justify-between">

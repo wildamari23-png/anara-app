@@ -148,7 +148,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
             </div>
 
             {/* Scrollable Detail Content */}
-            <div className="flex-1 overflow-y-auto p-5 pb-safe space-y-4">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 pb-safe space-y-4">
               {wallet && (
                 <>
                   {/* Rekening Pencairan Bank / E-Wallet Card */}

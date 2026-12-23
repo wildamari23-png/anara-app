@@ -1,4 +1,4 @@
-const CACHE_NAME = 'anara-app-shell-v58';
+const CACHE_NAME = 'anara-app-shell-v59';
 const STATIC_ASSETS = [
   './logo/wordmark-hitam.svg',
   './logo/wordmark-putih.svg',
